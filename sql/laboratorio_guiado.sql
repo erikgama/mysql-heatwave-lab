@@ -217,8 +217,10 @@ FROM lab_lakehouse.campanha_manual_parquet;
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_manual_parquet LIMIT 5;
 
--- 2.4 CSV por prefixo: HEATWAVE_LOAD infere, cria e carrega a tabela.
--- O URI termina em / e pode reunir vários objetos CSV.
+-- 2.4 CSV por prefixo: comece apenas com part_1.csv (2.260 linhas).
+-- Antes deste bloco, envie a primeira parte com:
+-- bash scripts/enviar_objetos.sh preparar-incremento-csv
+-- O prefixo incremental/csv/ é exclusivo desta demonstração.
 SET @csv_prefixo = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
@@ -227,7 +229,7 @@ SET @csv_prefixo = JSON_ARRAY(JSON_OBJECT(
       'dialect',JSON_OBJECT('format','csv','has_header',true,
                             'field_delimiter',','),
       'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/csv/'
+        'uri','oci://lab_lakehouse@idi1o0a010nx/incremental/csv/'
       ))
     )
   ))
@@ -236,16 +238,23 @@ CALL sys.HEATWAVE_LOAD(@csv_prefixo,
   JSON_OBJECT('mode','dryrun','output','compact'));
 CALL sys.HEATWAVE_LOAD(@csv_prefixo,
   JSON_OBJECT('mode','normal','output','compact'));
-SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_dinamica_csv;
+SELECT COUNT(*) AS linhas_antes, SUM(y = 'yes') AS adesoes_antes
+FROM lab_lakehouse.campanha_dinamica_csv;
 
--- 2.5 Atualize o prefixo CSV. Sem novos objetos, a contagem permanece igual.
+-- 2.5 Adicione part_2.csv ao MESMO prefixo; a primeira parte permanece lá.
+-- Fora do cliente SQL, execute:
+-- bash scripts/enviar_objetos.sh adicionar-incremento-csv
+-- Então atualize a tabela externa: a contagem deve passar de 2.260 para 4.521.
 CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY(JSON_OBJECT('db_name','lab_lakehouse',
     'tables',JSON_ARRAY('campanha_dinamica_csv'))),
   JSON_OBJECT('mode','normal','refresh_external_tables',true,
               'output','compact')
 );
-SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_dinamica_csv;
+SELECT COUNT(*) AS linhas_depois, SUM(y = 'yes') AS adesoes_depois
+FROM lab_lakehouse.campanha_dinamica_csv;
+SELECT age, job, marital, balance, y
+FROM lab_lakehouse.campanha_dinamica_csv LIMIT 5;
 
 -- 2.6 Parquet por prefixo: repita o fluxo de inferência e carga.
 SET @parquet_prefixo = JSON_ARRAY(JSON_OBJECT(

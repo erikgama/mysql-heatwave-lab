@@ -17,7 +17,7 @@ O [Word](docs/Laboratorio_MySQL_HeatWave.docx) é o guia principal e permanece *
 | --- | --- |
 | [Guia completo em Word](docs/Laboratorio_MySQL_HeatWave.docx) | Objetivo, sequência, comandos e explicações de cada módulo. |
 | [Roteiro SQL original](sql/laboratorio.sql) | Blocos SQL extraídos do Word, prontos para abrir em um cliente MySQL. |
-| [SQL guiado e validado](sql/laboratorio_guiado.sql) | Execução por etapas no DBeaver ou Workbench, com consultas de conferência após cada carga. |
+| [SQL guiado](sql/laboratorio_guiado.sql) | Execução por etapas no DBeaver ou Workbench, com consultas de conferência após cada carga. |
 | [Guia de apresentação do RAG](docs/Guia_Campanha_Bancaria.docx) | Perguntas e contexto do documento vetorizado. |
 | [Dados Lakehouse](dados/lakehouse) | CSV e Parquet de cinco campos; duas partes para a carga por prefixo. |
 | [Documento TXT do RAG](dados/rag/guia_campanha_bancaria.txt) | Conteúdo em português enviado ao Object Storage. |
@@ -25,6 +25,8 @@ O [Word](docs/Laboratorio_MySQL_HeatWave.docx) é o guia principal e permanece *
 O SQL original pode ser refeito com `python3 scripts/extrair_sql.py`. Execute os comandos **por bloco e na ordem do Word**; alguns demonstram erros esperados ou removem objetos de prática. Para acompanhar uma carga, abra uma segunda conexão. Mantenha a conexão principal para as variáveis `@` e o relatório do Autopilot.
 
 Os dados Lakehouse derivam da amostra pública [Bank Marketing da UCI](https://archive.ics.uci.edu/dataset/222/bank+marketing). Cada arquivo completo tem 4.521 linhas e os campos `age`, `job`, `marital`, `balance` e `y`. As duas partes têm 2.260 e 2.261 linhas.
+
+Para demonstrar uma **recarga incremental real** no SQL guiado, siga o envio da primeira e segunda partes em [Executar no ambiente da demonstração](AMBIENTE_ORIGINAL.md#incremento-real-no-sql-guiado).
 
 ## Escopo da publicação
 
