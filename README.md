@@ -17,6 +17,7 @@ O [Word](docs/Laboratorio_MySQL_HeatWave.docx) é o guia principal e permanece *
 | --- | --- |
 | [Guia completo em Word](docs/Laboratorio_MySQL_HeatWave.docx) | Objetivo, sequência, comandos e explicações de cada módulo. |
 | [Roteiro SQL original](sql/laboratorio.sql) | Blocos SQL extraídos do Word, prontos para abrir em um cliente MySQL. |
+| [SQL guiado e validado](sql/laboratorio_guiado.sql) | Execução por etapas no DBeaver ou Workbench, com consultas de conferência após cada carga. |
 | [Guia de apresentação do RAG](docs/Guia_Campanha_Bancaria.docx) | Perguntas e contexto do documento vetorizado. |
 | [Dados Lakehouse](dados/lakehouse) | CSV e Parquet de cinco campos; duas partes para a carga por prefixo. |
 | [Documento TXT do RAG](dados/rag/guia_campanha_bancaria.txt) | Conteúdo em português enviado ao Object Storage. |
