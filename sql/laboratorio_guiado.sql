@@ -14,9 +14,13 @@
 -- 0. CONEXÃO | confirmar o ambiente
 -- ==========================================================================
 
--- 0.1 Identifique a versão e confirme que o cluster analítico está disponível.
+-- 0.1 Selecione airportdb, identifique a versão e confira o cluster analítico.
 USE airportdb;
+
+-- Mostre a versão do servidor e a política atual de uso do mecanismo secundário.
 SELECT VERSION() AS versao, @@use_secondary_engine AS politica_da_sessao;
+
+-- Liste os nós analíticos, o estado e a memória usada e total em GiB.
 SELECT id, status, ml_status, cores,
        ROUND(memory_usage / POW(1024,3), 2) AS usado_gib,
        ROUND(memory_total / POW(1024,3), 2) AS total_gib
@@ -50,10 +54,13 @@ CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY('airportdb'),
   JSON_OBJECT('mode','dryrun','output','compact')
 );
+
+-- Leia erros e avisos produzidos pelo dry run na sessão atual.
 SELECT stage, type, log
 FROM sys.heatwave_autopilot_report
 WHERE type IN ('error','warn')
 ORDER BY id;
+
 -- Para consultar os DDLs planejados, execute separadamente:
 -- SELECT log->>'$.sql' AS comando_gerado
 -- FROM sys.heatwave_autopilot_report WHERE type='sql' ORDER BY id;
@@ -86,11 +93,15 @@ WHERE i.schema_name='airportdb';
 
 -- 1.7 Execute uma agregação no InnoDB. Veja o plano e o tempo do cliente.
 SET SESSION use_secondary_engine=OFF;
+
+-- Mostre o plano da agregação com o mecanismo secundário desligado.
 EXPLAIN SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
        ROUND(AVG(temp),2) AS temperatura_media,
        ROUND(AVG(humidity),2) AS umidade_media
 FROM airportdb.weatherdata
 GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
+
+-- Execute a agregação no InnoDB e anote o tempo exibido pelo cliente.
 SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
        ROUND(AVG(temp),2) AS temperatura_media,
        ROUND(AVG(humidity),2) AS umidade_media
@@ -99,11 +110,15 @@ GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
 
 -- 1.8 Repita a mesma consulta exigindo RAPID. Compare plano, valores e tempo.
 SET SESSION use_secondary_engine=FORCED;
+
+-- Confirme no plano que a agregação pode usar o mecanismo RAPID.
 EXPLAIN SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
        ROUND(AVG(temp),2) AS temperatura_media,
        ROUND(AVG(humidity),2) AS umidade_media
 FROM airportdb.weatherdata
 GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
+
+-- Execute a mesma agregação no RAPID e compare resultado e tempo.
 SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
        ROUND(AVG(temp),2) AS temperatura_media,
        ROUND(AVG(humidity),2) AS umidade_media
@@ -113,6 +128,8 @@ GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
 -- 1.9 Deixe o otimizador escolher entre InnoDB e RAPID.
 -- ON permite escolher; OFF usa InnoDB; FORCED exige RAPID ou retorna erro.
 SET SESSION use_secondary_engine=ON;
+
+-- Observe no plano qual mecanismo o otimizador escolhe com ON.
 EXPLAIN SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
        ROUND(AVG(temp),2) AS temperatura_media
 FROM airportdb.weatherdata
@@ -120,10 +137,16 @@ GROUP BY ano, mes LIMIT 12;
 
 -- 1.10 Busca pontual pela chave: caso típico de InnoDB.
 SET SESSION use_secondary_engine=OFF;
+
+-- Mostre o plano da busca pontual pela chave de booking.
 EXPLAIN SELECT booking_id, flight_id, passenger_id, price
 FROM airportdb.booking WHERE booking_id=1000;
+
+-- Busque uma reserva específica e observe o tempo no InnoDB.
 SELECT booking_id, flight_id, passenger_id, price
 FROM airportdb.booking WHERE booking_id=1000;
+
+-- Restaure ON para as consultas seguintes escolherem o mecanismo.
 SET SESSION use_secondary_engine=ON;
 
 -- 1.11 Descarregue somente airline e confirme que as outras tabelas continuam no RAPID.
@@ -131,6 +154,8 @@ CALL sys.HEATWAVE_UNLOAD(
   JSON_ARRAY(JSON_OBJECT('db_name','airportdb','tables',JSON_ARRAY('airline'))),
   JSON_OBJECT('mode','normal','output','compact')
 );
+
+-- Conte as entradas de airportdb no inventário RAPID após a descarga.
 SELECT COUNT(*) AS tabelas_no_rapid
 FROM performance_schema.rpd_table_id AS i
 WHERE i.schema_name='airportdb';
@@ -140,6 +165,8 @@ CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY(JSON_OBJECT('db_name','airportdb','tables',JSON_ARRAY('airline'))),
   JSON_OBJECT('mode','normal','output','compact')
 );
+
+-- Confira estado, progresso e linhas da tabela airline recarregada.
 SELECT i.table_name, r.load_status, r.load_progress, r.nrows
 FROM performance_schema.rpd_table_id AS i
 JOIN performance_schema.rpd_tables AS r USING (id)
@@ -159,6 +186,8 @@ CALL sys.HEATWAVE_LOAD(
   )),
   JSON_OBJECT('mode','normal','output','compact')
 );
+
+-- Veja quais colunas de airline estão marcadas como NOT SECONDARY.
 SELECT column_name,
        CASE WHEN extra LIKE '%NOT SECONDARY%' THEN 'NAO' ELSE 'SIM' END
          AS incluida_no_rapid
@@ -168,10 +197,16 @@ ORDER BY ordinal_position;
 
 -- 1.15 Restaure a quarta coluna e a carga completa de airline.
 ALTER TABLE airportdb.airline SECONDARY_UNLOAD;
+
+-- Restaure a definição da coluna airlinename antes da nova carga.
 ALTER TABLE airportdb.airline
   MODIFY airlinename VARCHAR(30) CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci DEFAULT NULL;
+
+-- Carregue novamente todas as colunas elegíveis de airline.
 ALTER TABLE airportdb.airline SECONDARY_LOAD;
+
+-- Confira a coluna EXTRA após restaurar a carga completa.
 SELECT column_name, extra
 FROM information_schema.columns
 WHERE table_schema='airportdb' AND table_name='airline'
@@ -197,10 +232,16 @@ CREATE EXTERNAL TABLE lab_lakehouse.campanha_manual_csv (
 )
 FILE_FORMAT = (FORMAT csv HEADER ON)
 FILES = (URI 'oci://lab_lakehouse@idi1o0a010nx/manual/bank.csv');
+
+-- Carregue a tabela externa CSV no cluster analítico.
 ALTER TABLE lab_lakehouse.campanha_manual_csv SECONDARY_LOAD;
+
+-- Confira linhas, saldo somado e adesões no CSV carregado.
 SELECT COUNT(*) AS linhas, SUM(balance) AS saldo_total,
        SUM(y='yes') AS adesoes
 FROM lab_lakehouse.campanha_manual_csv;
+
+-- Veja cinco registros e os cinco campos importados do CSV.
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_manual_csv LIMIT 5;
 
@@ -210,10 +251,16 @@ CREATE EXTERNAL TABLE lab_lakehouse.campanha_manual_parquet (
 )
 FILE_FORMAT = (FORMAT parquet)
 FILES = (URI 'oci://lab_lakehouse@idi1o0a010nx/manual/bank.parquet');
+
+-- Carregue a tabela externa Parquet no cluster analítico.
 ALTER TABLE lab_lakehouse.campanha_manual_parquet SECONDARY_LOAD;
+
+-- Confira linhas, saldo somado e adesões no Parquet carregado.
 SELECT COUNT(*) AS linhas, SUM(balance) AS saldo_total,
        SUM(y='yes') AS adesoes
 FROM lab_lakehouse.campanha_manual_parquet;
+
+-- Veja cinco registros e os cinco campos importados do Parquet.
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_manual_parquet LIMIT 5;
 
@@ -232,10 +279,16 @@ SET @csv_parte_1 = JSON_ARRAY(JSON_OBJECT(
     )
   ))
 ));
+
+-- Simule a criação e carga da primeira parte sem alterar a tabela.
 CALL sys.HEATWAVE_LOAD(@csv_parte_1,
   JSON_OBJECT('mode','dryrun','output','compact'));
+
+-- Crie e carregue a tabela somente com o arquivo da parte 1.
 CALL sys.HEATWAVE_LOAD(@csv_parte_1,
   JSON_OBJECT('mode','normal','output','compact'));
+
+-- Confirme as 2.260 linhas e 271 adesões da primeira parte.
 SELECT COUNT(*) AS linhas_antes, SUM(y = 'yes') AS adesoes_antes
 FROM lab_lakehouse.campanha_dinamica_csv;
 
@@ -256,10 +309,16 @@ SET @csv_duas_partes = JSON_ARRAY(JSON_OBJECT(
     )
   ))
 ));
+
+-- Atualize a mesma tabela acrescentando o arquivo da parte 2.
 CALL sys.HEATWAVE_LOAD(@csv_duas_partes,
   JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact'));
+
+-- Confirme as 4.521 linhas e 521 adesões após a inclusão.
 SELECT COUNT(*) AS linhas_depois, SUM(y = 'yes') AS adesoes_depois
 FROM lab_lakehouse.campanha_dinamica_csv;
+
+-- Veja cinco linhas da tabela após a carga seletiva.
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_dinamica_csv LIMIT 5;
 
@@ -276,19 +335,27 @@ SET @parquet_prefixo = JSON_ARRAY(JSON_OBJECT(
     )
   ))
 ));
+
+-- Simule a criação da tabela Parquet a partir do prefixo.
 CALL sys.HEATWAVE_LOAD(@parquet_prefixo,
   JSON_OBJECT('mode','dryrun','output','compact'));
+
+-- Crie e carregue a tabela Parquet inferida pelo HeatWave.
 CALL sys.HEATWAVE_LOAD(@parquet_prefixo,
   JSON_OBJECT('mode','normal','output','compact'));
+
+-- Conte as linhas carregadas da pasta Parquet.
 SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_dinamica_parquet;
 
--- 2.7 Atualize o prefixo Parquet.
+-- 2.7 Reavalie o prefixo Parquet; sem arquivos novos, a contagem não muda.
 CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY(JSON_OBJECT('db_name','lab_lakehouse',
     'tables',JSON_ARRAY('campanha_dinamica_parquet'))),
   JSON_OBJECT('mode','normal','refresh_external_tables',true,
               'output','compact')
 );
+
+-- Confira a contagem após reavaliar os arquivos do prefixo.
 SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_dinamica_parquet;
 
 -- 2.8 CSV automático: informe o arquivo e deixe a rotina criar as colunas.
@@ -305,11 +372,19 @@ SET @csv_automatico = JSON_ARRAY(JSON_OBJECT(
     )
   ))
 ));
+
+-- Simule a inferência de colunas do arquivo CSV automático.
 CALL sys.HEATWAVE_LOAD(@csv_automatico,
   JSON_OBJECT('mode','dryrun','output','compact'));
+
+-- Crie e carregue a tabela inferida do arquivo CSV.
 CALL sys.HEATWAVE_LOAD(@csv_automatico,
   JSON_OBJECT('mode','normal','output','compact'));
+
+-- Conte as linhas da tabela CSV criada automaticamente.
 SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_automatica_csv;
+
+-- Veja cinco registros da tabela CSV automática.
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_automatica_csv LIMIT 5;
 
@@ -326,11 +401,19 @@ SET @parquet_automatico = JSON_ARRAY(JSON_OBJECT(
     )
   ))
 ));
+
+-- Simule a inferência de colunas do arquivo Parquet automático.
 CALL sys.HEATWAVE_LOAD(@parquet_automatico,
   JSON_OBJECT('mode','dryrun','output','compact'));
+
+-- Crie e carregue a tabela inferida do arquivo Parquet.
 CALL sys.HEATWAVE_LOAD(@parquet_automatico,
   JSON_OBJECT('mode','normal','output','compact'));
+
+-- Conte as linhas da tabela Parquet criada automaticamente.
 SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_automatica_parquet;
+
+-- Veja cinco registros da tabela Parquet automática.
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_automatica_parquet LIMIT 5;
 
@@ -340,6 +423,8 @@ FROM performance_schema.rpd_table_id AS i
 JOIN performance_schema.rpd_tables AS r USING (id)
 WHERE i.schema_name='lab_lakehouse'
 ORDER BY i.table_name;
+
+-- Compare contagem, saldo e adesões entre as seis tabelas externas.
 SELECT 'manual_csv' AS caminho, COUNT(*) AS linhas,
        SUM(balance) AS saldo_total, SUM(y='yes') AS adesoes
 FROM lab_lakehouse.campanha_manual_csv
@@ -362,13 +447,19 @@ FROM lab_lakehouse.campanha_automatica_parquet;
 -- 3.1 Crie uma amostra separada; weather_label é a classe a prever.
 -- Regen=chuva; Nebel=neblina; Schneefall=neve; Gewitter=trovoada.
 CREATE SCHEMA IF NOT EXISTS laboratorio_clima_guiado;
+
+-- Desligue o RAPID enquanto prepara a amostra no InnoDB.
 SET SESSION use_secondary_engine=OFF;
+
+-- Extraia uma amostra de weatherdata com a classe weather_label.
 CREATE TABLE laboratorio_clima_guiado.leituras AS
 SELECT log_date, time, station, temp, humidity, airpressure,
        wind, winddirection, CAST(weather AS CHAR(32)) AS weather_label
 FROM airportdb.weatherdata
 WHERE weather IS NOT NULL
   AND MOD(TO_DAYS(log_date)*24 + HOUR(time) + station, 401)=0;
+
+-- Restaure ON para permitir o uso do mecanismo secundário.
 SET SESSION use_secondary_engine=ON;
 
 -- 3.2 Separe treino e teste sem compartilhar as mesmas medições.
@@ -376,22 +467,36 @@ CREATE TABLE laboratorio_clima_guiado.treino AS
 SELECT temp, humidity, airpressure, wind, winddirection, weather_label
 FROM laboratorio_clima_guiado.leituras
 WHERE MOD(CRC32(CONCAT(log_date,' ',time,' ',station)),5)<>0;
+
+-- Reserve uma parte disjunta da amostra para testar o modelo.
 CREATE TABLE laboratorio_clima_guiado.teste AS
 SELECT temp, humidity, airpressure, wind, winddirection, weather_label
 FROM laboratorio_clima_guiado.leituras
 WHERE MOD(CRC32(CONCAT(log_date,' ',time,' ',station)),5)=0;
+
+-- Conte as observações usadas para treinar o classificador.
 SELECT COUNT(*) AS linhas_treino FROM laboratorio_clima_guiado.treino;
+
+-- Conte as observações reservadas para testar o classificador.
 SELECT COUNT(*) AS linhas_teste FROM laboratorio_clima_guiado.teste;
+
+-- Veja quantos exemplos de cada classe existem no treino.
 SELECT weather_label, COUNT(*) AS linhas
 FROM laboratorio_clima_guiado.treino
 GROUP BY weather_label ORDER BY linhas DESC;
 
 -- 3.3 Crie um nome único e treine. Aguarde ML_TRAIN terminar.
 SHOW GLOBAL STATUS LIKE 'rapid_ml_status';
+
+-- Crie um identificador único para esta execução do treinamento.
 SET @modelo_clima_guiado = CONCAT(
   'modelo_clima_guiado_', DATE_FORMAT(NOW(6),'%Y%m%d_%H%i%s_%f')
 );
+
+-- Exiba o identificador que será usado nas etapas seguintes.
 SELECT @modelo_clima_guiado AS identificador_do_modelo;
+
+-- Treine o classificador e aguarde a rotina terminar.
 CALL sys.ML_TRAIN(
   'laboratorio_clima_guiado.treino', 'weather_label',
   JSON_OBJECT('task','classification'), @modelo_clima_guiado
@@ -402,6 +507,8 @@ SELECT model_id, model_handle, model_type, train_table_name,
        JSON_UNQUOTE(JSON_EXTRACT(model_metadata,'$.status')) AS estado
 FROM ML_SCHEMA_admin.MODEL_CATALOG
 WHERE model_handle=@modelo_clima_guiado;
+
+-- Carregue o modelo treinado na memória para fazer previsões.
 CALL sys.ML_MODEL_LOAD(@modelo_clima_guiado,NULL);
 
 -- 3.5 Preveja uma observação nova; Prediction é a classe prevista.
@@ -416,8 +523,12 @@ CALL sys.ML_PREDICT_TABLE(
   'laboratorio_clima_guiado.teste', @modelo_clima_guiado,
   'laboratorio_clima_guiado.previsoes', NULL
 );
+
+-- Compare classe real e classe prevista em dez linhas do teste.
 SELECT weather_label AS classe_real, Prediction AS classe_prevista
 FROM laboratorio_clima_guiado.previsoes LIMIT 10;
+
+-- Confira quantas linhas receberam previsão em lote.
 SELECT COUNT(*) AS linhas_previstas
 FROM laboratorio_clima_guiado.previsoes;
 
@@ -426,7 +537,11 @@ CALL sys.ML_SCORE(
   'laboratorio_clima_guiado.teste', 'weather_label',
   @modelo_clima_guiado, 'accuracy', @acuracia_clima_guiado, NULL
 );
+
+-- Mostre a acurácia calculada sobre o conjunto de teste.
 SELECT @acuracia_clima_guiado AS acuracia;
+
+-- Leia a importância global das variáveis registrada no catálogo.
 SELECT JSON_PRETTY(JSON_EXTRACT(
   model_explanation,'$.permutation_importance'
 )) AS importancia_das_colunas
@@ -440,6 +555,8 @@ WHERE model_handle=@modelo_clima_guiado;
 
 -- 4.1 Crie vetores em schema próprio deste roteiro; preserva lab_rag existente.
 CREATE SCHEMA IF NOT EXISTS lab_rag_guiado;
+
+-- Envie o TXT do Object Storage para segmentação e vetorização.
 CALL sys.VECTOR_STORE_LOAD(
   'oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt',
   JSON_OBJECT(
@@ -460,7 +577,11 @@ CALL sys.VECTOR_STORE_LOAD(
 SET @tarefa_rag_guiado = JSON_UNQUOTE(JSON_EXTRACT(
   mysql_tasks.task_status_list('GenAI_Load',0,1),'$[0].id'
 ));
+
+-- Exiba o identificador da tarefa assíncrona encontrado.
 SELECT @tarefa_rag_guiado AS id_da_tarefa;
+
+-- Acompanhe estado e progresso; avance após COMPLETED e 100%.
 SELECT JSON_UNQUOTE(JSON_EXTRACT(
          mysql_tasks.task_status_brief(@tarefa_rag_guiado),'$.status')) AS estado,
        JSON_EXTRACT(
@@ -468,7 +589,11 @@ SELECT JSON_UNQUOTE(JSON_EXTRACT(
 
 -- 4.3 Inspecione os segmentos criados e a dimensão dos vetores.
 DESCRIBE lab_rag_guiado.guia_campanha_vetores;
+
+-- Conte os segmentos gerados a partir do documento.
 SELECT COUNT(*) AS segmentos FROM lab_rag_guiado.guia_campanha_vetores;
+
+-- Veja trechos de exemplo e a dimensão dos vetores armazenados.
 SELECT segment_number, LEFT(segment,180) AS trecho,
        VECTOR_DIM(segment_embedding) AS dimensoes
 FROM lab_rag_guiado.guia_campanha_vetores
@@ -479,7 +604,11 @@ SET @vetor_pergunta_guiado = sys.ML_EMBED_ROW(
   'O que significa pdays igual a menos um?',
   JSON_OBJECT('model_id','multilingual-e5-small')
 );
+
+-- Confira a dimensão do vetor gerado para a pergunta.
 SELECT VECTOR_DIM(@vetor_pergunta_guiado) AS dimensoes;
+
+-- Ordene trechos por distância cosseno; menor valor indica maior proximidade.
 SELECT segment_number, LEFT(segment,180) AS trecho,
        ROUND(DISTANCE(segment_embedding,@vetor_pergunta_guiado,'COSINE'),4)
          AS distancia
@@ -498,6 +627,8 @@ CALL sys.ML_RAG(
     'model_options',JSON_OBJECT('language','pt')
   )
 );
+
+-- Mostre o texto da resposta e a quantidade de citações retornadas.
 SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado,'$.text')) AS resposta,
        JSON_LENGTH(JSON_EXTRACT(@resposta_rag_guiado,'$.citations'))
          AS quantidade_de_citacoes;
@@ -508,19 +639,46 @@ SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado,'$.text')) AS resposta,
 -- Deixe comentado para manter as tabelas e o modelo disponíveis para demonstração.
 -- ==========================================================================
 
+-- Descarregue o modelo da memória, se não precisar mais de previsões.
 -- CALL sys.ML_MODEL_UNLOAD(@modelo_clima_guiado);
+
+-- Remova do catálogo apenas o modelo criado nesta execução.
 -- DELETE FROM ML_SCHEMA_admin.MODEL_CATALOG
 -- WHERE model_handle=@modelo_clima_guiado
 --   AND train_table_name='laboratorio_clima_guiado.treino';
+
+-- Confirme a exclusão do modelo no catálogo.
 -- COMMIT;
+
+-- Remova a tabela com as previsões em lote.
 -- DROP TABLE laboratorio_clima_guiado.previsoes;
+
+-- Remova os dados reservados para teste.
 -- DROP TABLE laboratorio_clima_guiado.teste;
+
+-- Remova os dados usados no treinamento.
 -- DROP TABLE laboratorio_clima_guiado.treino;
+
+-- Remova a amostra de leituras meteorológicas.
 -- DROP TABLE laboratorio_clima_guiado.leituras;
+
+-- Remova a tabela de segmentos e vetores do guia.
 -- DROP TABLE lab_rag_guiado.guia_campanha_vetores;
+
+-- Remova a tabela externa CSV criada manualmente.
 -- DROP TABLE lab_lakehouse.campanha_manual_csv;
+
+-- Remova a tabela externa Parquet criada manualmente.
 -- DROP TABLE lab_lakehouse.campanha_manual_parquet;
+
+-- Remova a tabela CSV criada com as duas partes.
 -- DROP TABLE lab_lakehouse.campanha_dinamica_csv;
+
+-- Remova a tabela Parquet criada a partir do prefixo.
 -- DROP TABLE lab_lakehouse.campanha_dinamica_parquet;
+
+-- Remova a tabela CSV criada por inferência automática.
 -- DROP TABLE lab_lakehouse.campanha_automatica_csv;
+
+-- Remova a tabela Parquet criada por inferência automática.
 -- DROP TABLE lab_lakehouse.campanha_automatica_parquet;
