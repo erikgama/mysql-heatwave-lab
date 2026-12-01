@@ -444,6 +444,12 @@ FROM lab_lakehouse.campanha_automatica_parquet;
 -- Regen=chuva; Nebel=neblina; Schneefall=neve; Gewitter=trovoada.
 CREATE SCHEMA IF NOT EXISTS laboratorio_clima_guiado;
 
+-- Ao reiniciar o módulo, remova apenas as tabelas geradas neste laboratório.
+DROP TABLE IF EXISTS laboratorio_clima_guiado.previsoes;
+DROP TABLE IF EXISTS laboratorio_clima_guiado.treino;
+DROP TABLE IF EXISTS laboratorio_clima_guiado.teste;
+DROP TABLE IF EXISTS laboratorio_clima_guiado.leituras;
+
 -- Desligue o RAPID enquanto prepara a amostra no InnoDB.
 SET SESSION use_secondary_engine=OFF;
 
@@ -453,6 +459,7 @@ SELECT log_date, time, station, temp, humidity, airpressure,
        wind, winddirection, CAST(weather AS CHAR(32)) AS weather_label
 FROM airportdb.weatherdata
 WHERE weather IS NOT NULL
+  AND log_date IS NOT NULL AND time IS NOT NULL AND station IS NOT NULL
   AND MOD(TO_DAYS(log_date)*24 + HOUR(time) + station, 401)=0;
 
 -- Restaure ON para permitir o uso do mecanismo secundário.
@@ -499,6 +506,16 @@ CALL sys.ML_TRAIN(
 );
 
 -- 3.4 Confirme Ready no catálogo e carregue o modelo para inferência.
+-- Se a conexão caiu, recupere o último modelo pronto deste treino.
+SET @modelo_clima_guiado = CAST(COALESCE(
+  @modelo_clima_guiado,
+  (SELECT model_handle
+   FROM ML_SCHEMA_admin.MODEL_CATALOG
+   WHERE train_table_name='laboratorio_clima_guiado.treino'
+     AND JSON_UNQUOTE(JSON_EXTRACT(model_metadata,'$.status'))='Ready'
+   ORDER BY model_id DESC LIMIT 1)
+) AS CHAR CHARACTER SET utf8mb4);
+
 SELECT model_id, model_handle, model_type, train_table_name,
        JSON_UNQUOTE(JSON_EXTRACT(model_metadata,'$.status')) AS estado
 FROM ML_SCHEMA_admin.MODEL_CATALOG
@@ -512,7 +529,23 @@ SELECT JSON_PRETTY(sys.ML_PREDICT_ROW(
   JSON_OBJECT('temp',12,'humidity',92,'airpressure',1007,
               'wind',3.2,'winddirection',180),
   @modelo_clima_guiado,NULL
-)) AS previsao_de_uma_linha;
+)) AS previsao_chuva;
+
+-- Compare três observações: chuva, neve e neblina.
+WITH cenarios AS (
+  SELECT 'Chuva' AS cenario, 12.0 AS temp, 92.0 AS humidity,
+         1007.0 AS airpressure, 3.2 AS wind, 180 AS winddirection
+  UNION ALL SELECT 'Neve', -7.9, 91, 1042, 15, 60
+  UNION ALL SELECT 'Neblina', -0.4, 99, 1024, 6, 262
+)
+SELECT cenario, temp, humidity,
+       JSON_UNQUOTE(JSON_EXTRACT(sys.ML_PREDICT_ROW(
+         JSON_OBJECT('temp',temp,'humidity',humidity,
+                     'airpressure',airpressure,'wind',wind,
+                     'winddirection',winddirection),
+         @modelo_clima_guiado,NULL
+       ),'$.Prediction')) AS classe_prevista
+FROM cenarios;
 
 -- 3.6 Preveja todas as linhas reservadas para teste.
 CALL sys.ML_PREDICT_TABLE(
@@ -520,13 +553,25 @@ CALL sys.ML_PREDICT_TABLE(
   'laboratorio_clima_guiado.previsoes', NULL
 );
 
--- Compare classe real e classe prevista em dez linhas do teste.
-SELECT weather_label AS classe_real, Prediction AS classe_prevista
-FROM laboratorio_clima_guiado.previsoes LIMIT 10;
-
 -- Confira quantas linhas receberam previsão em lote.
 SELECT COUNT(*) AS linhas_previstas
 FROM laboratorio_clima_guiado.previsoes;
+
+-- Veja a distribuição de todas as classes previstas no lote.
+SELECT Prediction AS classe_prevista, COUNT(*) AS linhas
+FROM laboratorio_clima_guiado.previsoes
+GROUP BY Prediction ORDER BY linhas DESC;
+
+-- Mostre um exemplo de cada classe, com a classe real ao lado.
+WITH amostras AS (
+  SELECT weather_label AS classe_real, Prediction AS classe_prevista,
+         temp, humidity,
+         ROW_NUMBER() OVER (PARTITION BY Prediction
+                            ORDER BY temp,humidity) AS posicao
+  FROM laboratorio_clima_guiado.previsoes
+)
+SELECT classe_real, classe_prevista, temp, humidity
+FROM amostras WHERE posicao=1 ORDER BY classe_prevista;
 
 -- 3.7 Meça acurácia e veja a importância global dos atributos.
 CALL sys.ML_SCORE(
