@@ -597,6 +597,9 @@ WHERE model_handle=@modelo_clima_guiado;
 -- 4.1 Crie vetores em schema próprio deste roteiro; preserva lab_rag existente.
 CREATE SCHEMA IF NOT EXISTS lab_rag_guiado;
 
+-- Ao reiniciar este módulo, remova só a tabela vetorial gerada pelo exercício.
+DROP TABLE IF EXISTS lab_rag_guiado.guia_campanha_vetores;
+
 -- Envie o TXT do Object Storage para segmentação e vetorização.
 CALL sys.VECTOR_STORE_LOAD(
   'oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt',
@@ -614,10 +617,15 @@ CALL sys.VECTOR_STORE_LOAD(
 );
 
 -- 4.2 Aguarde a tarefa acima terminar. Repita este SELECT até COMPLETED/100.
--- O identificador abaixo aponta para a tarefa GenAI_Load mais recente desta conta.
-SET @tarefa_rag_guiado = JSON_UNQUOTE(JSON_EXTRACT(
-  mysql_tasks.task_status_list('GenAI_Load',0,1),'$[0].id'
-));
+-- Localize a tarefa mais recente com o nome usado neste módulo.
+SET @tarefa_rag_guiado = (
+  SELECT tarefa.id
+  FROM JSON_TABLE(mysql_tasks.task_status_list('GenAI_Load',0,50),
+    '$[*]' COLUMNS(id VARCHAR(36) PATH '$.id',
+                   nome VARCHAR(255) PATH '$.name')) AS tarefa
+  WHERE tarefa.nome='Vetorização do laboratório guiado'
+  LIMIT 1
+);
 
 -- Exiba o identificador da tarefa assíncrona encontrado.
 SELECT @tarefa_rag_guiado AS id_da_tarefa;
@@ -657,6 +665,12 @@ FROM lab_rag_guiado.guia_campanha_vetores
 ORDER BY distancia LIMIT 5;
 
 -- 4.5 Pergunte ao documento; o segundo argumento recebe a resposta JSON.
+-- Liste os modelos de geração disponíveis neste DB System.
+SELECT model_id, provider, default_model
+FROM sys.ML_SUPPORTED_LLMS
+WHERE JSON_CONTAINS(capabilities,JSON_QUOTE('GENERATION'))
+ORDER BY default_model DESC, model_id;
+
 -- Se o driver do DBeaver mostrar S1009 para o parâmetro OUT, execute apenas este
 -- bloco como script nativo no cliente MySQL local ou use o MySQL Workbench.
 CALL sys.ML_RAG(
@@ -673,6 +687,14 @@ CALL sys.ML_RAG(
 SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado,'$.text')) AS resposta,
        JSON_LENGTH(JSON_EXTRACT(@resposta_rag_guiado,'$.citations'))
          AS quantidade_de_citacoes;
+
+-- Confira os trechos citados que sustentam a resposta.
+SELECT cit.ordem, LEFT(cit.trecho,180) AS trecho,
+       ROUND(cit.distancia,4) AS distancia
+FROM JSON_TABLE(@resposta_rag_guiado,'$.citations[*]'
+  COLUMNS(ordem FOR ORDINALITY,
+          trecho VARCHAR(2000) PATH '$.segment',
+          distancia DOUBLE PATH '$.distance')) AS cit;
 
 -- ==========================================================================
 -- 5. LIMPEZA OPCIONAL | execute somente depois de conferir os resultados
