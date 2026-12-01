@@ -42,10 +42,10 @@ case "${1:-}" in
     put lab_lakehouse dados/lakehouse/bank_lab_5col_part_2.parquet dynamic/parquet/part_2.parquet
     ;;
   preparar-incremento-csv)
-    put_incremental_csv dados/lakehouse/bank_lab_5col_part_1.csv incremental/csv/part_1.csv
+    put_incremental_csv dados/lakehouse/bank_lab_5col_part_1.csv incremental/part_1/bank_lab_5col_part_1.csv
     ;;
   adicionar-incremento-csv)
-    put_incremental_csv dados/lakehouse/bank_lab_5col_part_2.csv incremental/csv/part_2.csv
+    put_incremental_csv dados/lakehouse/bank_lab_5col_part_2.csv incremental/part_2/bank_lab_5col_part_2.csv
     ;;
   *)
     printf 'Uso: %s {inicio|segunda-parte|preparar-incremento-csv|adicionar-incremento-csv}\n' "$0" >&2

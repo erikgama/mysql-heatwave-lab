@@ -217,11 +217,9 @@ FROM lab_lakehouse.campanha_manual_parquet;
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_manual_parquet LIMIT 5;
 
--- 2.4 CSV por prefixo: comece apenas com part_1.csv (2.260 linhas).
--- Antes deste bloco, envie a primeira parte com:
--- bash scripts/enviar_objetos.sh preparar-incremento-csv
--- O prefixo incremental/csv/ é exclusivo desta demonstração.
-SET @csv_prefixo = JSON_ARRAY(JSON_OBJECT(
+-- 2.4 CSV em duas pastas: comece apenas com part_1 (2.260 linhas).
+-- Os dois CSVs podem estar no bucket antes da demonstração: este URI cita só a parte 1.
+SET @csv_parte_1 = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
     'table_name','campanha_dinamica_csv',
@@ -229,28 +227,37 @@ SET @csv_prefixo = JSON_ARRAY(JSON_OBJECT(
       'dialect',JSON_OBJECT('format','csv','has_header',true,
                             'field_delimiter',','),
       'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/incremental/csv/'
+        'uri','oci://lab_lakehouse@idi1o0a010nx/incremental/part_1/bank_lab_5col_part_1.csv'
       ))
     )
   ))
 ));
-CALL sys.HEATWAVE_LOAD(@csv_prefixo,
+CALL sys.HEATWAVE_LOAD(@csv_parte_1,
   JSON_OBJECT('mode','dryrun','output','compact'));
-CALL sys.HEATWAVE_LOAD(@csv_prefixo,
+CALL sys.HEATWAVE_LOAD(@csv_parte_1,
   JSON_OBJECT('mode','normal','output','compact'));
 SELECT COUNT(*) AS linhas_antes, SUM(y = 'yes') AS adesoes_antes
 FROM lab_lakehouse.campanha_dinamica_csv;
 
--- 2.5 Adicione part_2.csv ao MESMO prefixo; a primeira parte permanece lá.
--- Fora do cliente SQL, execute:
--- bash scripts/enviar_objetos.sh adicionar-incremento-csv
--- Então atualize a tabela externa: a contagem deve passar de 2.260 para 4.521.
-CALL sys.HEATWAVE_LOAD(
-  JSON_ARRAY(JSON_OBJECT('db_name','lab_lakehouse',
-    'tables',JSON_ARRAY('campanha_dinamica_csv'))),
-  JSON_OBJECT('mode','normal','refresh_external_tables',true,
-              'output','compact')
-);
+-- 2.5 Carga seletiva: inclua a parte 2, que já está em outra pasta do bucket.
+-- Repita todos os arquivos desejados e o mesmo dialeto da carga inicial.
+-- O aviso "Overriding stored engine attribute" é esperado nesta alteração.
+SET @csv_duas_partes = JSON_ARRAY(JSON_OBJECT(
+  'db_name','lab_lakehouse',
+  'tables',JSON_ARRAY(JSON_OBJECT(
+    'table_name','campanha_dinamica_csv',
+    'engine_attribute',JSON_OBJECT(
+      'dialect',JSON_OBJECT('format','csv','has_header',true,
+                            'field_delimiter',',','record_delimiter','\n'),
+      'file',JSON_ARRAY(
+        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/incremental/part_1/bank_lab_5col_part_1.csv'),
+        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/incremental/part_2/bank_lab_5col_part_2.csv')
+      )
+    )
+  ))
+));
+CALL sys.HEATWAVE_LOAD(@csv_duas_partes,
+  JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact'));
 SELECT COUNT(*) AS linhas_depois, SUM(y = 'yes') AS adesoes_depois
 FROM lab_lakehouse.campanha_dinamica_csv;
 SELECT age, job, marital, balance, y
