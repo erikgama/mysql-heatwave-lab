@@ -36,4 +36,4 @@ O [SQL guiado](sql/laboratorio_guiado.sql) usa `incremental/part_1/` e `incremen
 2. Execute o bloco **2.4** do SQL guiado. A primeira carga cita somente `part_1` e deve retornar **2.260** linhas e **271** adesões (`y = 'yes'`).
 3. Execute o bloco **2.5**. A carga seletiva acrescenta `part_2` à mesma tabela e deve retornar **4.521** linhas e **521** adesões. Não é necessário enviar arquivos durante a apresentação.
 
-O envio exige permissão de escrita no Object Storage. O script não altera IAM nem cria o bucket. A inclusão com uma cópia idêntica da parte 2 em `dynamic/csv/part_2.csv` foi testada; o caminho final `incremental/part_2/` depende do upload desse objeto.
+O envio exige permissão de escrita no Object Storage. O script não altera IAM nem cria o bucket.
