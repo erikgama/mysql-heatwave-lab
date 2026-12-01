@@ -526,14 +526,32 @@ WHERE model_handle=@modelo_clima_guiado;
 -- Carregue o modelo treinado na memória para fazer previsões.
 CALL sys.ML_MODEL_LOAD(@modelo_clima_guiado,NULL);
 
--- 3.5 Preveja uma observação nova; Prediction é a classe prevista.
+-- 3.5 Consulte a legenda dos códigos e faça previsões.
+-- weather_label e Prediction usam os códigos do ENUM weather de airportdb.
+-- A origem define nove classes; a amostra atual de treino não contém o código 7.
+SELECT codigo, classe_original, significado_pt
+FROM (
+  SELECT 1 AS codigo, 'Nebel-Schneefall' AS classe_original,
+         'Neblina e neve' AS significado_pt
+  UNION ALL SELECT 2, 'Schneefall', 'Neve'
+  UNION ALL SELECT 3, 'Regen', 'Chuva'
+  UNION ALL SELECT 4, 'Regen-Schneefall', 'Chuva e neve'
+  UNION ALL SELECT 5, 'Nebel-Regen', 'Neblina e chuva'
+  UNION ALL SELECT 6, 'Nebel-Regen-Gewitter', 'Neblina, chuva e trovoada'
+  UNION ALL SELECT 7, 'Gewitter', 'Trovoada'
+  UNION ALL SELECT 8, 'Nebel', 'Neblina'
+  UNION ALL SELECT 9, 'Regen-Gewitter', 'Chuva e trovoada'
+) AS legenda
+ORDER BY codigo;
+
+-- Preveja uma observação nova; Prediction é o código da classe prevista.
 SELECT JSON_PRETTY(sys.ML_PREDICT_ROW(
   JSON_OBJECT('temp',12,'humidity',92,'airpressure',1007,
               'wind',3.2,'winddirection',180),
   @modelo_clima_guiado,NULL
 )) AS previsao_chuva;
 
--- Compare três observações: chuva, neve e neblina.
+-- Compare três observações; os nomes dos cenários não são o resultado previsto.
 WITH cenarios AS (
   SELECT 'Chuva' AS cenario, 12.0 AS temp, 92.0 AS humidity,
          1007.0 AS airpressure, 3.2 AS wind, 180 AS winddirection
