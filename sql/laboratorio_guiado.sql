@@ -265,8 +265,9 @@ CALL sys.HEATWAVE_LOAD(@csv_parte_1,
 CALL sys.HEATWAVE_LOAD(@csv_parte_1,
   JSON_OBJECT('mode','normal','output','compact'));
 
--- Confirme as 2.260 linhas e 271 adesões da primeira parte.
-SELECT COUNT(*) AS linhas_antes, SUM(y = 'yes') AS adesoes_antes
+-- Após a parte 1, confira os 2.260 registros e os 271 clientes que contrataram o depósito a prazo.
+SELECT COUNT(*) AS registros_carregados,
+       SUM(y = 'yes') AS clientes_que_contrataram
 FROM lab_lakehouse.campanha_dinamica_csv;
 
 -- 2.4 Carga seletiva: inclua a parte 2, que já está em outra pasta do bucket.
@@ -291,8 +292,9 @@ SET @csv_duas_partes = JSON_ARRAY(JSON_OBJECT(
 CALL sys.HEATWAVE_LOAD(@csv_duas_partes,
   JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact'));
 
--- Confirme as 4.521 linhas e 521 adesões após a inclusão.
-SELECT COUNT(*) AS linhas_depois, SUM(y = 'yes') AS adesoes_depois
+-- Após incluir a parte 2, confira os 4.521 registros e os 521 clientes que contrataram.
+SELECT COUNT(*) AS registros_carregados,
+       SUM(y = 'yes') AS clientes_que_contrataram
 FROM lab_lakehouse.campanha_dinamica_csv;
 
 -- Veja cinco linhas da tabela após a carga seletiva.
@@ -698,6 +700,8 @@ FROM JSON_TABLE(@resposta_rag_guiado,'$.citations[*]'
   COLUMNS(ordem FOR ORDINALITY,
           trecho VARCHAR(2000) PATH '$.segment',
           distancia DOUBLE PATH '$.distance')) AS cit;
+
+SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado, '$.text')) AS resposta;
 
 -- ==========================================================================
 -- 5. LIMPEZA OPCIONAL | execute somente depois de conferir os resultados
