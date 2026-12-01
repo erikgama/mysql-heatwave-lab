@@ -597,8 +597,9 @@ WHERE model_handle=@modelo_clima_guiado;
 -- 4.1 Crie vetores em schema próprio deste roteiro; preserva lab_rag existente.
 CREATE SCHEMA IF NOT EXISTS lab_rag_guiado;
 
--- Ao reiniciar este módulo, remova só a tabela vetorial gerada pelo exercício.
-DROP TABLE IF EXISTS lab_rag_guiado.guia_campanha_vetores;
+-- Se a conexão cair após VECTOR_STORE_LOAD, retome em 4.2: a tarefa continua.
+-- Para refazer o módulo depois de COMPLETED, remova manualmente a tabela:
+-- DROP TABLE IF EXISTS lab_rag_guiado.guia_campanha_vetores;
 
 -- Envie o TXT do Object Storage para segmentação e vetorização.
 CALL sys.VECTOR_STORE_LOAD(
@@ -649,6 +650,7 @@ FROM lab_rag_guiado.guia_campanha_vetores
 ORDER BY segment_number LIMIT 5;
 
 -- 4.4 Gere o vetor de uma pergunta e encontre os trechos mais próximos.
+-- Após reconectar, refaça este SET antes de consultar as distâncias.
 SET @vetor_pergunta_guiado = sys.ML_EMBED_ROW(
   'O que significa pdays igual a menos um?',
   JSON_OBJECT('model_id','multilingual-e5-small')
@@ -673,6 +675,7 @@ ORDER BY default_model DESC, model_id;
 
 -- Se o driver do DBeaver mostrar S1009 para o parâmetro OUT, execute apenas este
 -- bloco como script nativo no cliente MySQL local ou use o MySQL Workbench.
+-- Após reconectar, refaça este CALL antes de consultar @resposta_rag_guiado.
 CALL sys.ML_RAG(
   'Responda em português: o que representa y e quantos clientes aderiram na amostra?',
   @resposta_rag_guiado,
