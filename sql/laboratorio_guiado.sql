@@ -29,6 +29,7 @@ FROM performance_schema.rpd_nodes;
 -- ==========================================================================
 -- 1. OLAP | carregar, acompanhar, comparar e escolher colunas
 -- Documentação: https://dev.mysql.com/doc/heatwave/en/mys-hw-auto-parallel-load-syntax.html
+-- Planos e comparação: https://dev.mysql.com/doc/heatwave/en/mys-hw-run-query.html
 -- ==========================================================================
 
 -- 1.1 Recomece a prática com airportdb descarregado do RAPID.
@@ -91,65 +92,60 @@ FROM performance_schema.rpd_table_id AS i
 JOIN performance_schema.rpd_tables AS r USING (id)
 WHERE i.schema_name='airportdb';
 
--- 1.7 Execute uma agregação no InnoDB. Veja o plano e o tempo do cliente.
+-- 1.7 Compare no InnoDB uma métrica de vendas sobre a tabela booking.
+-- faixa_preco é o início de cada intervalo de 100 unidades de preço.
+-- bilhetes conta reservas; receita_total soma preços; tarifa_media calcula a média.
+-- LIMIT 10 limita a saída, mas a agregação analisa a tabela inteira.
 SET SESSION use_secondary_engine=OFF;
 
--- Mostre o plano da agregação com o mecanismo secundário desligado.
-EXPLAIN SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
-       ROUND(AVG(temp),2) AS temperatura_media,
-       ROUND(AVG(humidity),2) AS umidade_media
-FROM airportdb.weatherdata
-GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
+-- Mostre o plano de execução no InnoDB antes de medir o tempo.
+EXPLAIN SELECT FLOOR(price / 100) * 100 AS faixa_preco,
+       COUNT(*) AS bilhetes,
+       ROUND(SUM(price),2) AS receita_total,
+       ROUND(AVG(price),2) AS tarifa_media
+FROM airportdb.booking
+GROUP BY faixa_preco
+ORDER BY receita_total DESC
+LIMIT 10;
 
--- Execute a agregação no InnoDB e anote o tempo exibido pelo cliente.
-SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
-       ROUND(AVG(temp),2) AS temperatura_media,
-       ROUND(AVG(humidity),2) AS umidade_media
-FROM airportdb.weatherdata
-GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
+-- Execute a consulta e observe os valores e o tempo exibido pelo cliente.
+SELECT FLOOR(price / 100) * 100 AS faixa_preco,
+       COUNT(*) AS bilhetes,
+       ROUND(SUM(price),2) AS receita_total,
+       ROUND(AVG(price),2) AS tarifa_media
+FROM airportdb.booking
+GROUP BY faixa_preco
+ORDER BY receita_total DESC
+LIMIT 10;
 
--- 1.8 Repita a mesma consulta exigindo RAPID. Compare plano, valores e tempo.
+-- 1.8 Execute a mesma consulta no RAPID e compare plano, valores e tempo.
 SET SESSION use_secondary_engine=FORCED;
 
--- Confirme no plano que a agregação pode usar o mecanismo RAPID.
-EXPLAIN SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
-       ROUND(AVG(temp),2) AS temperatura_media,
-       ROUND(AVG(humidity),2) AS umidade_media
-FROM airportdb.weatherdata
-GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
+-- Confirme no plano que booking é lida no mecanismo secundário RAPID.
+EXPLAIN SELECT FLOOR(price / 100) * 100 AS faixa_preco,
+       COUNT(*) AS bilhetes,
+       ROUND(SUM(price),2) AS receita_total,
+       ROUND(AVG(price),2) AS tarifa_media
+FROM airportdb.booking
+GROUP BY faixa_preco
+ORDER BY receita_total DESC
+LIMIT 10;
 
--- Execute a mesma agregação no RAPID e compare resultado e tempo.
-SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
-       ROUND(AVG(temp),2) AS temperatura_media,
-       ROUND(AVG(humidity),2) AS umidade_media
-FROM airportdb.weatherdata
-GROUP BY ano, mes ORDER BY ano, mes LIMIT 12;
+-- Repita a consulta: os valores devem ser iguais aos obtidos no InnoDB.
+SELECT FLOOR(price / 100) * 100 AS faixa_preco,
+       COUNT(*) AS bilhetes,
+       ROUND(SUM(price),2) AS receita_total,
+       ROUND(AVG(price),2) AS tarifa_media
+FROM airportdb.booking
+GROUP BY faixa_preco
+ORDER BY receita_total DESC
+LIMIT 10;
 
--- 1.9 Deixe o otimizador escolher entre InnoDB e RAPID.
--- ON permite escolher; OFF usa InnoDB; FORCED exige RAPID ou retorna erro.
+-- 1.9 Restaure a escolha automática para os próximos exercícios.
+-- ON permite ao otimizador escolher; OFF usa InnoDB; FORCED exige RAPID.
 SET SESSION use_secondary_engine=ON;
 
--- Observe no plano qual mecanismo o otimizador escolhe com ON.
-EXPLAIN SELECT YEAR(log_date) AS ano, MONTH(log_date) AS mes,
-       ROUND(AVG(temp),2) AS temperatura_media
-FROM airportdb.weatherdata
-GROUP BY ano, mes LIMIT 12;
-
--- 1.10 Busca pontual pela chave: caso típico de InnoDB.
-SET SESSION use_secondary_engine=OFF;
-
--- Mostre o plano da busca pontual pela chave de booking.
-EXPLAIN SELECT booking_id, flight_id, passenger_id, price
-FROM airportdb.booking WHERE booking_id=1000;
-
--- Busque uma reserva específica e observe o tempo no InnoDB.
-SELECT booking_id, flight_id, passenger_id, price
-FROM airportdb.booking WHERE booking_id=1000;
-
--- Restaure ON para as consultas seguintes escolherem o mecanismo.
-SET SESSION use_secondary_engine=ON;
-
--- 1.11 Descarregue somente airline e confirme que as outras tabelas continuam no RAPID.
+-- 1.10 Descarregue somente airline e confirme que as outras tabelas continuam no RAPID.
 CALL sys.HEATWAVE_UNLOAD(
   JSON_ARRAY(JSON_OBJECT('db_name','airportdb','tables',JSON_ARRAY('airline'))),
   JSON_OBJECT('mode','normal','output','compact')
@@ -160,7 +156,7 @@ SELECT COUNT(*) AS tabelas_no_rapid
 FROM performance_schema.rpd_table_id AS i
 WHERE i.schema_name='airportdb';
 
--- 1.12 Recarregue somente airline.
+-- 1.11 Recarregue somente airline.
 CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY(JSON_OBJECT('db_name','airportdb','tables',JSON_ARRAY('airline'))),
   JSON_OBJECT('mode','normal','output','compact')
@@ -172,10 +168,10 @@ FROM performance_schema.rpd_table_id AS i
 JOIN performance_schema.rpd_tables AS r USING (id)
 WHERE i.schema_name='airportdb' AND i.table_name='airline';
 
--- 1.13 Descarregue airline para mudar a seleção de colunas.
+-- 1.12 Descarregue airline para mudar a seleção de colunas.
 ALTER TABLE airportdb.airline SECONDARY_UNLOAD;
 
--- 1.14 Carregue apenas airline_id, iata e base_airport.
+-- 1.13 Carregue apenas airline_id, iata e base_airport.
 CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY(JSON_OBJECT(
     'db_name','airportdb',
@@ -195,7 +191,7 @@ FROM information_schema.columns
 WHERE table_schema='airportdb' AND table_name='airline'
 ORDER BY ordinal_position;
 
--- 1.15 Restaure a quarta coluna e a carga completa de airline.
+-- 1.14 Restaure a quarta coluna e a carga completa de airline.
 ALTER TABLE airportdb.airline SECONDARY_UNLOAD;
 
 -- Restaure a definição da coluna airlinename antes da nova carga.
@@ -212,7 +208,7 @@ FROM information_schema.columns
 WHERE table_schema='airportdb' AND table_name='airline'
 ORDER BY ordinal_position;
 
--- 1.16 Veja uma limitação real: coluna POINT fora do RAPID.
+-- 1.15 Veja uma limitação real: coluna POINT fora do RAPID.
 -- A tabela airport_geo pode estar carregada, mas geolocation fica NOT SECONDARY.
 SELECT table_name, column_name, column_type, extra
 FROM information_schema.columns
