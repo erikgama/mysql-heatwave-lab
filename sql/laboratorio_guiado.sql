@@ -631,24 +631,28 @@ WHERE model_handle=@modelo_clima_guiado;
 -- Documentação: https://dev.mysql.com/doc/heatwave/en/mys-hwgenai-vector-store-load.html
 -- ==========================================================================
 
--- 4.1 Crie vetores em schema próprio deste roteiro; preserva lab_rag existente.
-CREATE SCHEMA IF NOT EXISTS lab_rag_guiado;
+-- 4.1 Use o mesmo schema e a mesma tabela vetorial do roteiro original.
+CREATE SCHEMA IF NOT EXISTS lab_rag;
 
+-- Se a tabela já estiver pronta, pule a carga e 4.2 e siga em 4.3.
+-- Se houver uma carga em andamento, acompanhe-a em 4.2; não inicie outra.
 -- Se a conexão cair após VECTOR_STORE_LOAD, retome em 4.2: a tarefa continua.
--- Para refazer o módulo depois de COMPLETED, remova manualmente a tabela:
--- DROP TABLE IF EXISTS lab_rag_guiado.guia_campanha_vetores;
+-- CREATE SCHEMA IF NOT EXISTS não torna a vetorização repetível.
+-- Para vetorizar de novo, planeje a recriação da tabela compartilhada.
+-- A exclusão abaixo afeta os dois roteiros; execute somente quando decidir refazer:
+-- DROP TABLE IF EXISTS lab_rag.guia_campanha_vetores;
 
 -- Envie o TXT do Object Storage para segmentação e vetorização.
 CALL sys.VECTOR_STORE_LOAD(
   'oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt',
   JSON_OBJECT(
-    'schema_name','lab_rag_guiado',
+    'schema_name','lab_rag',
     'table_name','guia_campanha_vetores',
     'language','pt',
     'formats',JSON_ARRAY('txt'),
     'embed_model_id','multilingual-e5-small',
     'description','Guia em português da campanha bancária',
-    'task_name','Vetorização do laboratório guiado',
+    'task_name','Carga do guia da campanha bancária',
     'chunking',JSON_OBJECT('split_by','paragraph','max',160,
                            'by','words','overlap',20)
   )
@@ -656,51 +660,51 @@ CALL sys.VECTOR_STORE_LOAD(
 
 -- 4.2 Aguarde a tarefa acima terminar. Repita este SELECT até COMPLETED/100.
 -- Localize a tarefa mais recente com o nome usado neste módulo.
-SET @tarefa_rag_guiado = (
+SET @tarefa_rag = (
   SELECT tarefa.id
   FROM JSON_TABLE(mysql_tasks.task_status_list('GenAI_Load',0,50),
     '$[*]' COLUMNS(id VARCHAR(36) PATH '$.id',
                    nome VARCHAR(255) PATH '$.name')) AS tarefa
-  WHERE tarefa.nome='Vetorização do laboratório guiado'
+  WHERE tarefa.nome='Carga do guia da campanha bancária'
   LIMIT 1
 );
 
 -- Exiba o identificador da tarefa assíncrona encontrado.
-SELECT @tarefa_rag_guiado AS id_da_tarefa;
+SELECT @tarefa_rag AS id_da_tarefa;
 
 -- Acompanhe estado e progresso; avance após COMPLETED e 100%.
 SELECT JSON_UNQUOTE(JSON_EXTRACT(
-         mysql_tasks.task_status_brief(@tarefa_rag_guiado),'$.status')) AS estado,
+         mysql_tasks.task_status_brief(@tarefa_rag),'$.status')) AS estado,
        JSON_EXTRACT(
-         mysql_tasks.task_status_brief(@tarefa_rag_guiado),'$.progress') AS progresso;
+         mysql_tasks.task_status_brief(@tarefa_rag),'$.progress') AS progresso;
 
 -- 4.3 Inspecione os segmentos criados e a dimensão dos vetores.
-DESCRIBE lab_rag_guiado.guia_campanha_vetores;
+DESCRIBE lab_rag.guia_campanha_vetores;
 
 -- Conte os segmentos gerados a partir do documento.
-SELECT COUNT(*) AS segmentos FROM lab_rag_guiado.guia_campanha_vetores;
+SELECT COUNT(*) AS segmentos FROM lab_rag.guia_campanha_vetores;
 
 -- Veja trechos de exemplo e a dimensão dos vetores armazenados.
 SELECT segment_number, LEFT(segment,180) AS trecho,
        VECTOR_DIM(segment_embedding) AS dimensoes
-FROM lab_rag_guiado.guia_campanha_vetores
+FROM lab_rag.guia_campanha_vetores
 ORDER BY segment_number LIMIT 5;
 
 -- 4.4 Gere o vetor de uma pergunta e encontre os trechos mais próximos.
 -- Após reconectar, refaça este SET antes de consultar as distâncias.
-SET @vetor_pergunta_guiado = sys.ML_EMBED_ROW(
+SET @vetor_pergunta = sys.ML_EMBED_ROW(
   'O que significa pdays igual a menos um?',
   JSON_OBJECT('model_id','multilingual-e5-small')
 );
 
 -- Confira a dimensão do vetor gerado para a pergunta.
-SELECT VECTOR_DIM(@vetor_pergunta_guiado) AS dimensoes;
+SELECT VECTOR_DIM(@vetor_pergunta) AS dimensoes;
 
 -- Ordene trechos por distância cosseno; menor valor indica maior proximidade.
 SELECT segment_number, LEFT(segment,180) AS trecho,
-       ROUND(DISTANCE(segment_embedding,@vetor_pergunta_guiado,'COSINE'),4)
+       ROUND(DISTANCE(segment_embedding,@vetor_pergunta,'COSINE'),4)
          AS distancia
-FROM lab_rag_guiado.guia_campanha_vetores
+FROM lab_rag.guia_campanha_vetores
 ORDER BY distancia LIMIT 5;
 
 -- 4.5 Pergunte ao documento; o segundo argumento recebe a resposta JSON.
@@ -712,31 +716,31 @@ ORDER BY default_model DESC, model_id;
 
 -- Se o driver do DBeaver mostrar S1009 para o parâmetro OUT, execute apenas este
 -- bloco como script nativo no cliente MySQL local ou use o MySQL Workbench.
--- Após reconectar, refaça este CALL antes de consultar @resposta_rag_guiado.
+-- Após reconectar, refaça este CALL antes de consultar @resposta_rag.
 CALL sys.ML_RAG(
   'Responda em português: o que representa y e quantos clientes aderiram na amostra?',
-  @resposta_rag_guiado,
+  @resposta_rag,
   JSON_OBJECT(
-    'vector_store',JSON_ARRAY('lab_rag_guiado.guia_campanha_vetores'),
+    'vector_store',JSON_ARRAY('lab_rag.guia_campanha_vetores'),
     'n_citations',3,
     'model_options',JSON_OBJECT('language','pt')
   )
 );
 
 -- Mostre o texto da resposta e a quantidade de citações retornadas.
-SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado,'$.text')) AS resposta,
-       JSON_LENGTH(JSON_EXTRACT(@resposta_rag_guiado,'$.citations'))
+SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag,'$.text')) AS resposta,
+       JSON_LENGTH(JSON_EXTRACT(@resposta_rag,'$.citations'))
          AS quantidade_de_citacoes;
 
 -- Confira os trechos citados que sustentam a resposta.
 SELECT cit.ordem, LEFT(cit.trecho,180) AS trecho,
        ROUND(cit.distancia,4) AS distancia
-FROM JSON_TABLE(@resposta_rag_guiado,'$.citations[*]'
+FROM JSON_TABLE(@resposta_rag,'$.citations[*]'
   COLUMNS(ordem FOR ORDINALITY,
           trecho VARCHAR(2000) PATH '$.segment',
           distancia DOUBLE PATH '$.distance')) AS cit;
 
-SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado, '$.text')) AS resposta;
+SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag, '$.text')) AS resposta;
 
 -- ==========================================================================
 -- 5. LIMPEZA OPCIONAL | execute somente depois de conferir os resultados
@@ -767,8 +771,9 @@ SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag_guiado, '$.text')) AS resposta;
 -- Remova a amostra de leituras meteorológicas.
 -- DROP TABLE laboratorio_clima_guiado.leituras;
 
--- Remova a tabela de segmentos e vetores do guia.
--- DROP TABLE lab_rag_guiado.guia_campanha_vetores;
+-- A tabela vetorial é compartilhada pelos dois roteiros.
+-- Remova somente se decidir refazer a vetorização e não houver uso em andamento.
+-- DROP TABLE lab_rag.guia_campanha_vetores;
 
 -- Remova a tabela externa CSV criada manualmente.
 -- DROP TABLE lab_lakehouse.campanha_manual_csv;

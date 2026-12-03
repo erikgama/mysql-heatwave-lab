@@ -1216,6 +1216,12 @@ CREATE SCHEMA IF NOT EXISTS lab_rag;
 -- SQL RAG-02 Vetorizar o guia e criar a tabela
 -- Inicia a vetorização assíncrona do TXT em português e cria
 -- lab_rag.guia_campanha_vetores.
+-- Os dois roteiros usam a mesma tabela lab_rag.guia_campanha_vetores.
+-- Se ela já estiver pronta, pule RAG-02 e RAG-03 e siga em RAG-04.
+-- Se houver uma carga em andamento, acompanhe-a em RAG-03; não inicie outra.
+-- CREATE SCHEMA IF NOT EXISTS não torna a vetorização repetível.
+-- Para vetorizar de novo, planeje a recriação da tabela compartilhada;
+-- isso afeta os dois roteiros. Nenhuma exclusão RAG é automática.
 CALL sys.VECTOR_STORE_LOAD(
   'oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt',
   JSON_OBJECT(

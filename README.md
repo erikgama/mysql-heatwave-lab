@@ -24,6 +24,14 @@ O [Word](docs/Laboratorio_MySQL_HeatWave.docx) é o guia principal e permanece *
 
 O SQL original pode ser refeito com `python3 scripts/extrair_sql.py`. Execute os comandos **por bloco e na ordem do Word**; alguns demonstram erros esperados ou removem objetos de prática. Para acompanhar uma carga, abra uma segunda conexão. Mantenha a conexão principal para as variáveis `@` e o relatório do Autopilot.
 
+## Um único destino para o RAG
+
+O roteiro original e o guiado usam o mesmo **bucket OCI `lab_rag`**, o documento `guia_campanha_bancaria.txt` e a mesma **tabela MySQL `lab_rag.guia_campanha_vetores`**. Bucket e schema são recursos diferentes que compartilham o nome `lab_rag`; o roteiro guiado não precisa de outro schema.
+
+Se a tabela já estiver pronta, reutilize os vetores: no original, siga em **RAG-04**; no guiado, em **4.3**. Não repita `VECTOR_STORE_LOAD` nem o acompanhamento de uma nova tarefa. Se uma carga estiver em andamento, acompanhe-a antes de consultar a tabela. Para refazer a vetorização, planeje a recriação da tabela compartilhada, pois ela atende aos dois roteiros.
+
+A padronização dos arquivos não migra nem exclui objetos existentes no banco. O Playground é um projeto separado e continua com sua própria configuração de armazenamento.
+
 Os dados Lakehouse derivam da amostra pública [Bank Marketing da UCI](https://archive.ics.uci.edu/dataset/222/bank+marketing). Cada arquivo completo tem 4.521 linhas e os campos `age`, `job`, `marital`, `balance` e `y`. As duas partes têm 2.260 e 2.261 linhas.
 
 Para demonstrar a inclusão da segunda parte em CSV e Parquet no SQL guiado, veja [Executar no ambiente da demonstração](AMBIENTE_ORIGINAL.md#incremento-real-no-sql-guiado).

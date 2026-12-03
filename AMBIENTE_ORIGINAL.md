@@ -36,3 +36,11 @@ O [SQL guiado](sql/laboratorio_guiado.sql) usa o prefixo `dynamic/csv/` para a t
 4. Para Parquet, execute **2.7** com `part_1.parquet` e **2.8** com os dois arquivos. A tabela Parquet deve mostrar as mesmas contagens: **2.260 → 4.521** linhas e **271 → 521** contratações.
 
 O envio exige permissão de escrita no Object Storage. O script não altera IAM nem cria o bucket.
+
+## RAG compartilhado entre os roteiros
+
+Os dois roteiros leem `oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt` e usam a mesma tabela `lab_rag.guia_campanha_vetores`. O bucket guarda o TXT; o schema MySQL `lab_rag` guarda os segmentos e vetores.
+
+Vetorize uma vez. Com a tabela pronta, pule a carga e seu acompanhamento e vá direto a **RAG-04** no original ou **4.3** no guiado. Se a carga ainda estiver em andamento, aguarde sua conclusão. Não inicie duas cargas simultâneas para essa tabela. `CREATE SCHEMA IF NOT EXISTS` só trata a existência do schema; não recria nem limpa a tabela vetorial.
+
+Para repetir a vetorização, programe a recriação da tabela, que afeta ambos os roteiros. Os comandos de limpeza RAG permanecem comentados. Esta atualização dos arquivos não executa limpeza, migração nem exclusão no banco.

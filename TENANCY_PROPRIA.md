@@ -99,6 +99,8 @@ python3 scripts/gerar_sql_tenancy.py \
 
 O resultado fica em `sql/laboratorio_tenancy.sql`. O gerador troca os URIs dos dois buckets e o catálogo `ML_SCHEMA_<usuario>`, além de criar o schema auxiliar `workshop_hw26` usado nos exemplos OLAP. Os schemas MySQL `lab_lakehouse` e `lab_rag` continuam com esses nomes; os **nomes dos buckets podem ser diferentes**. Se seu usuário MySQL não for `admin`, informe-o em `--mysql-user`.
 
+O original e o guiado compartilham a tabela MySQL `lab_rag.guia_campanha_vetores`; não é necessário outro schema RAG para o guiado. O bucket RAG padrão também se chama `lab_rag`, mas alterar `--rag-bucket` muda somente o endereço do documento no Object Storage. Com os vetores prontos, reutilize a tabela em **RAG-04** do original ou **4.3** do guiado, sem repetir a carga e seu acompanhamento. O gerador adapta o roteiro original; para executar o guiado em outra tenancy, ajuste também o URI OCI dele para o bucket e namespace escolhidos.
+
 Abra o SQL gerado no MySQL Workbench, DBeaver ou outro cliente MySQL e siga o [Word](docs/Laboratorio_MySQL_HeatWave.docx), executando um bloco por vez. Use a mesma conexão para variáveis `@` e relatórios de sessão. Aguarde a carga do AirportDB, o treino do modelo e a vetorização terminarem antes de passar aos comandos seguintes.
 
 ## 6. Confira as etapas

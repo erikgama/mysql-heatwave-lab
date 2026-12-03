@@ -72,6 +72,15 @@ def main():
         lines.append("-- " + value)
         if explanation:
             lines.extend("-- " + part for part in wrap(explanation, 85))
+        if any("CALL sys.VECTOR_STORE_LOAD(" in paragraph for paragraph in code):
+            lines.extend([
+                "-- Os dois roteiros usam a mesma tabela lab_rag.guia_campanha_vetores.",
+                "-- Se ela já estiver pronta, pule RAG-02 e RAG-03 e siga em RAG-04.",
+                "-- Se houver uma carga em andamento, acompanhe-a em RAG-03; não inicie outra.",
+                "-- CREATE SCHEMA IF NOT EXISTS não torna a vetorização repetível.",
+                "-- Para vetorizar de novo, planeje a recriação da tabela compartilhada;",
+                "-- isso afeta os dois roteiros. Nenhuma exclusão RAG é automática.",
+            ])
         reference_only = "não execute" in value.lower() or "somente referência" in value.lower()
         previous = ""
         for paragraph in code:
