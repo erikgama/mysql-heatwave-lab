@@ -215,7 +215,7 @@ FROM information_schema.columns
 WHERE table_schema='airportdb' AND extra LIKE '%NOT SECONDARY%';
 
 -- ==========================================================================
--- 2. LAKEHOUSE | CSV e Parquet: manual, por prefixo e automático
+-- 2. LAKEHOUSE | CSV e Parquet: manual, carga seletiva e automático
 -- Documentação: https://dev.mysql.com/doc/heatwave/en/mys-hw-lakehouse-create-table-manually-task.html
 -- ==========================================================================
 
@@ -350,41 +350,60 @@ FROM lab_lakehouse.campanha_manual_parquet;
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_manual_parquet LIMIT 5;
 
--- 2.7 Parquet por prefixo: repita o fluxo de inferência e carga.
-SET @parquet_prefixo = JSON_ARRAY(JSON_OBJECT(
+-- 2.7 Parquet em duas partes: comece somente com part_1 (2.260 linhas).
+-- Ambos os arquivos podem estar no bucket: este URI cita apenas a parte 1.
+SET @parquet_parte_1 = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
     'table_name','campanha_dinamica_parquet',
     'engine_attribute',JSON_OBJECT(
       'dialect',JSON_OBJECT('format','parquet'),
       'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/'
+        'uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/part_1.parquet'
       ))
     )
   ))
 ));
 
--- Simule a criação da tabela Parquet a partir do prefixo.
-CALL sys.HEATWAVE_LOAD(@parquet_prefixo,
+-- Simule a criação e carga da tabela somente com a parte 1.
+CALL sys.HEATWAVE_LOAD(@parquet_parte_1,
   JSON_OBJECT('mode','dryrun','output','compact'));
 
--- Crie e carregue a tabela Parquet inferida pelo HeatWave.
-CALL sys.HEATWAVE_LOAD(@parquet_prefixo,
+-- Crie e carregue a tabela Parquet com a primeira parte.
+CALL sys.HEATWAVE_LOAD(@parquet_parte_1,
   JSON_OBJECT('mode','normal','output','compact'));
 
--- Conte as linhas carregadas da pasta Parquet.
-SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_dinamica_parquet;
+-- Após a parte 1, confira os 2.260 registros e os 271 clientes que contrataram.
+SELECT COUNT(*) AS registros_carregados,
+       SUM(y = 'yes') AS clientes_que_contrataram
+FROM lab_lakehouse.campanha_dinamica_parquet;
 
--- 2.8 Reavalie o prefixo Parquet; sem arquivos novos, a contagem não muda.
-CALL sys.HEATWAVE_LOAD(
-  JSON_ARRAY(JSON_OBJECT('db_name','lab_lakehouse',
-    'tables',JSON_ARRAY('campanha_dinamica_parquet'))),
+-- 2.8 Acrescente part_2 à mesma tabela Parquet.
+-- Repita os dois URIs para definir o conjunto completo de arquivos desejado.
+-- O aviso "Overriding stored engine attribute" é esperado nesta atualização.
+SET @parquet_duas_partes = JSON_ARRAY(JSON_OBJECT(
+  'db_name','lab_lakehouse',
+  'tables',JSON_ARRAY(JSON_OBJECT(
+    'table_name','campanha_dinamica_parquet',
+    'engine_attribute',JSON_OBJECT(
+      'dialect',JSON_OBJECT('format','parquet'),
+      'file',JSON_ARRAY(
+        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/part_1.parquet'),
+        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/part_2.parquet')
+      )
+    )
+  ))
+));
+
+-- Atualize a tabela externa para incluir a segunda parte.
+CALL sys.HEATWAVE_LOAD(@parquet_duas_partes,
   JSON_OBJECT('mode','normal','refresh_external_tables',true,
-              'output','compact')
-);
+              'output','compact'));
 
--- Confira a contagem após reavaliar os arquivos do prefixo.
-SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_dinamica_parquet;
+-- Após incluir a parte 2, confira os 4.521 registros e os 521 clientes que contrataram.
+SELECT COUNT(*) AS registros_carregados,
+       SUM(y = 'yes') AS clientes_que_contrataram
+FROM lab_lakehouse.campanha_dinamica_parquet;
 
 -- 2.9 Parquet automático: inferência do esquema a partir do arquivo.
 SET @parquet_automatico = JSON_ARRAY(JSON_OBJECT(
