@@ -241,9 +241,13 @@ FROM lab_lakehouse.campanha_manual_csv;
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_manual_csv LIMIT 5;
 
--- 2.3 CSV em duas pastas: comece apenas com part_1 (2.260 linhas).
--- Os dois CSVs podem estar no bucket antes da demonstração: este URI cita só a parte 1.
-SET @csv_parte_1 = JSON_ARRAY(JSON_OBJECT(
+-- 2.3 CSV incremental: comece com part_1.csv em dynamic/csv/.
+-- Antes desta carga, deixe somente part_1.csv nessa pasta do bucket.
+-- Recrie apenas a tabela externa para repetir a demonstração desde o início.
+DROP TABLE IF EXISTS lab_lakehouse.campanha_dinamica_csv;
+
+-- O URI terminado em / acompanha os arquivos dessa mesma pasta.
+SET @csv_prefixo = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
     'table_name','campanha_dinamica_csv',
@@ -251,18 +255,18 @@ SET @csv_parte_1 = JSON_ARRAY(JSON_OBJECT(
       'dialect',JSON_OBJECT('format','csv','has_header',true,
                             'field_delimiter',','),
       'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/incremental/part_1/bank_lab_5col_part_1.csv'
+        'uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/csv/'
       ))
     )
   ))
 ));
 
 -- Simule a criação e carga da primeira parte sem alterar a tabela.
-CALL sys.HEATWAVE_LOAD(@csv_parte_1,
+CALL sys.HEATWAVE_LOAD(@csv_prefixo,
   JSON_OBJECT('mode','dryrun','output','compact'));
 
--- Crie e carregue a tabela somente com o arquivo da parte 1.
-CALL sys.HEATWAVE_LOAD(@csv_parte_1,
+-- Crie e carregue a tabela com o único arquivo presente na pasta.
+CALL sys.HEATWAVE_LOAD(@csv_prefixo,
   JSON_OBJECT('mode','normal','output','compact'));
 
 -- Após a parte 1, confira os 2.260 registros e os 271 clientes que contrataram o depósito a prazo.
@@ -270,26 +274,20 @@ SELECT COUNT(*) AS registros_carregados,
        SUM(y = 'yes') AS clientes_que_contrataram
 FROM lab_lakehouse.campanha_dinamica_csv;
 
--- 2.4 Carga seletiva: inclua a parte 2, que já está em outra pasta do bucket.
--- Repita todos os arquivos desejados e o mesmo dialeto da carga inicial.
--- O aviso "Overriding stored engine attribute" é esperado nesta alteração.
-SET @csv_duas_partes = JSON_ARRAY(JSON_OBJECT(
-  'db_name','lab_lakehouse',
-  'tables',JSON_ARRAY(JSON_OBJECT(
-    'table_name','campanha_dinamica_csv',
-    'engine_attribute',JSON_OBJECT(
-      'dialect',JSON_OBJECT('format','csv','has_header',true,
-                            'field_delimiter',',','record_delimiter','\n'),
-      'file',JSON_ARRAY(
-        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/incremental/part_1/bank_lab_5col_part_1.csv'),
-        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/incremental/part_2/bank_lab_5col_part_2.csv')
-      )
-    )
-  ))
-));
+-- Veja cinco linhas antes da chegada do segundo arquivo.
+SELECT age, job, marital, balance, y
+FROM lab_lakehouse.campanha_dinamica_csv LIMIT 5;
 
--- Atualize a mesma tabela acrescentando o arquivo da parte 2.
-CALL sys.HEATWAVE_LOAD(@csv_duas_partes,
+-- 2.4 Envie part_2.csv para dynamic/csv/ no mesmo bucket, ao lado de part_1.csv.
+-- Arquivo local: dados/lakehouse/bank_lab_5col_part_2.csv (disponível no GitHub do lab).
+-- Na Console OCI, escolha o bucket lab_lakehouse e o objeto dynamic/csv/part_2.csv.
+-- Atualize a MESMA tabela: a rotina reutiliza o prefixo salvo na carga inicial.
+-- Não passe engine_attribute no refresh incremental.
+CALL sys.HEATWAVE_LOAD(
+  JSON_ARRAY(JSON_OBJECT(
+    'db_name','lab_lakehouse',
+    'tables',JSON_ARRAY('campanha_dinamica_csv')
+  )),
   JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact'));
 
 -- Após incluir a parte 2, confira os 4.521 registros e os 521 clientes que contrataram.
@@ -297,7 +295,7 @@ SELECT COUNT(*) AS registros_carregados,
        SUM(y = 'yes') AS clientes_que_contrataram
 FROM lab_lakehouse.campanha_dinamica_csv;
 
--- Veja cinco linhas da tabela após a carga seletiva.
+-- Veja cinco linhas da tabela após o refresh incremental.
 SELECT age, job, marital, balance, y
 FROM lab_lakehouse.campanha_dinamica_csv LIMIT 5;
 

@@ -12,8 +12,6 @@ Este caminho corresponde **exatamente ao guia Word**. Ele usa o esquema `airport
 | `dados/lakehouse/bank_lab_5col.parquet` | `lab_lakehouse/manual/bank.parquet` e `lab_lakehouse/automatic/bank.parquet` |
 | `dados/lakehouse/bank_lab_5col_part_1.csv` | `lab_lakehouse/dynamic/csv/part_1.csv` |
 | `dados/lakehouse/bank_lab_5col_part_2.csv` | `lab_lakehouse/dynamic/csv/part_2.csv` |
-| `dados/lakehouse/bank_lab_5col_part_1.csv` | `lab_lakehouse/incremental/part_1/bank_lab_5col_part_1.csv` para o SQL guiado |
-| `dados/lakehouse/bank_lab_5col_part_2.csv` | `lab_lakehouse/incremental/part_2/bank_lab_5col_part_2.csv` para o SQL guiado |
 | `dados/lakehouse/bank_lab_5col_part_1.parquet` | `lab_lakehouse/dynamic/parquet/part_1.parquet` |
 | `dados/lakehouse/bank_lab_5col_part_2.parquet` | `lab_lakehouse/dynamic/parquet/part_2.parquet` |
 | `dados/rag/guia_campanha_bancaria.txt` | `lab_rag/guia_campanha_bancaria.txt` |
@@ -26,15 +24,15 @@ bash scripts/enviar_objetos.sh inicio
 bash scripts/enviar_objetos.sh segunda-parte
 ```
 
-O script não cria buckets, não altera políticas e não remove `part_2` de execuções anteriores. Antes de demonstrar a primeira parte da carga dinâmica, confirme que `dynamic/csv/part_2.csv` e `dynamic/parquet/part_2.parquet` ainda não estão presentes.
+O script não cria buckets, não altera políticas e não remove `part_2` de execuções anteriores. Para demonstrar o refresh incremental do CSV, confirme que `dynamic/csv/part_2.csv` ainda não está presente na primeira carga. O Parquet do SQL guiado usa arquivos explícitos e dispensa essa preparação.
 
 ## Incremento real no SQL guiado
 
-O [SQL guiado](sql/laboratorio_guiado.sql) usa arquivos explícitos para mostrar uma alteração real na mesma tabela: `incremental/part_1/` e `incremental/part_2/` para CSV; `dynamic/parquet/part_1.parquet` e `dynamic/parquet/part_2.parquet` para Parquet. Os dois arquivos de cada formato podem estar no bucket **antes** da demonstração; cada comando SQL escolhe quais arquivos compõem a tabela.
+O [SQL guiado](sql/laboratorio_guiado.sql) usa o prefixo `dynamic/csv/` para a tabela CSV. Os dois arquivos ficam na **mesma pasta**. A primeira carga lê o arquivo presente; o refresh detecta o segundo após seu envio. Para Parquet, o roteiro usa carga seletiva com `dynamic/parquet/part_1.parquet` e `dynamic/parquet/part_2.parquet`; os dois podem estar no bucket antes da apresentação.
 
-1. Confirme na Console OCI os dois objetos com os nomes exatos da tabela acima. Caso faltem, envie com uma identidade autorizada usando `bash scripts/enviar_objetos.sh preparar-incremento-csv` e `bash scripts/enviar_objetos.sh adicionar-incremento-csv`.
-2. Execute o bloco **2.3** do SQL guiado. A primeira carga CSV cita somente `part_1` e deve retornar **2.260** linhas e **271** contratações (`y = 'yes'`).
-3. Execute o bloco **2.4**. A carga seletiva CSV acrescenta `part_2` à mesma tabela e deve retornar **4.521** linhas e **521** contratações.
-4. Para Parquet, execute **2.7** com `part_1.parquet` e **2.8** com os dois arquivos. A tabela Parquet deve mostrar as mesmas contagens: **2.260 → 4.521** linhas e **271 → 521** contratações. Não é necessário enviar arquivos durante a apresentação.
+1. Antes do bloco **2.3**, confirme na Console OCI que `dynamic/csv/` contém `part_1.csv`, mas ainda não contém `part_2.csv`. Se a parte 2 veio de uma execução anterior, remova esse objeto pelo Console antes de começar.
+2. Execute **2.3**. A primeira carga CSV deve retornar **2.260** linhas e **271** contratações (`y = 'yes'`).
+3. Envie `dados/lakehouse/bank_lab_5col_part_2.csv` com o nome de objeto `dynamic/csv/part_2.csv` no mesmo bucket. Execute **2.4**. O refresh na mesma tabela deve retornar **4.521** linhas e **521** contratações.
+4. Para Parquet, execute **2.7** com `part_1.parquet` e **2.8** com os dois arquivos. A tabela Parquet deve mostrar as mesmas contagens: **2.260 → 4.521** linhas e **271 → 521** contratações.
 
 O envio exige permissão de escrita no Object Storage. O script não altera IAM nem cria o bucket.
