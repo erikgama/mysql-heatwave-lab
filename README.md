@@ -9,7 +9,7 @@ Este repositório reúne o guia Word, um roteiro SQL e os arquivos CSV, Parquet 
 | Você tem acesso ao ambiente da demonstração | [Executar no ambiente original](AMBIENTE_ORIGINAL.md) | O SQL guiado atualizado, com os buckets e o namespace da demo. |
 | Você quer reproduzir o laboratório na sua tenancy OCI | [Preparar uma tenancy própria](TENANCY_PROPRIA.md) | Seus DB System, cluster, buckets, namespace e uma cópia do SQL com URIs adaptados. |
 
-O [SQL guiado](sql/laboratorio_guiado.sql) é o roteiro atualizado para executar a demonstração. O Word e o SQL extraído dele permanecem disponíveis como material anterior; seus nomes e caminhos Lakehouse ainda diferem do roteiro atualizado. Quem usar outra tenancy deve adaptar os URIs ao próprio namespace e bucket.
+O [SQL guiado](sql/laboratorio_guiado.sql) é o roteiro atualizado para executar a demonstração. O Word e o SQL extraído dele permanecem disponíveis como material anterior; seus caminhos Lakehouse antigos foram removidos do bucket da demonstração e precisam ser adaptados antes de executar essa parte. Quem usar outra tenancy deve adaptar os URIs ao próprio namespace e bucket.
 
 ## Material do laboratório
 

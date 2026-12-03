@@ -36,4 +36,4 @@ Vetorize uma vez. Com a tabela pronta, pule a carga e seu acompanhamento e vá d
 
 Para repetir a vetorização, programe a recriação da tabela, que afeta ambos os roteiros. Os comandos de limpeza RAG permanecem comentados. A padronização do módulo RAG não executa limpeza, migração nem exclusão de vetores no banco.
 
-Os objetos antigos em `manual/`, `automatic/`, `dynamic/` e `incremental/` foram preservados porque o Word e o SQL original ainda podem referenciá-los. Eles não participam do SQL guiado atualizado. Nenhuma política IAM foi alterada.
+Os objetos antigos em `manual/`, `automatic/`, `dynamic/` e `incremental/` foram removidos do bucket. O Word e o SQL original ainda referenciam esses caminhos e, por isso, a parte Lakehouse deles precisa ser adaptada antes de uma nova execução. O SQL guiado atualizado usa apenas `csv/` e `parquet/`. Nenhuma política IAM foi alterada.
