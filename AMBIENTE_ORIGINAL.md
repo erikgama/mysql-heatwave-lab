@@ -34,6 +34,10 @@ Os dois roteiros leem `oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt` e 
 
 Vetorize uma vez. Com a tabela pronta, pule a carga e seu acompanhamento e vá direto a **RAG-04** no original ou **4.3** no guiado. Se a carga ainda estiver em andamento, aguarde sua conclusão. Não inicie duas cargas simultâneas para essa tabela. `CREATE SCHEMA IF NOT EXISTS` só trata a existência do schema; não recria nem limpa a tabela vetorial.
 
-Para repetir a vetorização, programe a recriação da tabela, que afeta ambos os roteiros. Os comandos de limpeza RAG permanecem comentados. A padronização do módulo RAG não executa limpeza, migração nem exclusão de vetores no banco.
+Para repetir a vetorização, programe a recriação da tabela, que afeta ambos os roteiros. Os comandos de limpeza RAG permanecem comentados; executar os blocos de consulta não remove vetores.
+
+Em **03/12/2026**, a limpeza manual autorizada removeu somente as duas tabelas duplicadas: `lab_rag_guiado.guia_campanha_vetores` e `lab_rag.guia_campanha_vetores_teste_20261130`. Nos dois schemas, restou apenas `lab_rag.guia_campanha_vetores`, com seus 21 segmentos e vetores de 384 dimensões. O schema vazio `lab_rag_guiado` foi preservado; nenhum bucket ou documento foi removido.
+
+Nas chamadas `ML_RAG`, altere `@pergunta_rag` e refaça todos os `SET`s antes do `CALL`. Para `pdays = -1`, a conclusão correta se limita à ausência de contato em campanha anterior; não implica primeiro contato na campanha atual. A [validação datada](docs/validacao-rag-pdays-2026-12-03.md) registra os testes e a conferência da tabela preservada.
 
 Os objetos antigos em `manual/`, `automatic/`, `dynamic/` e `incremental/` foram removidos do bucket. O Word e o SQL original ainda referenciam esses caminhos e, por isso, a parte Lakehouse deles precisa ser adaptada antes de uma nova execução. O SQL guiado atualizado usa apenas `csv/` e `parquet/`. Nenhuma política IAM foi alterada.

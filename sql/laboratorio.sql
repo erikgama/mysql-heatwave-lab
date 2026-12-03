@@ -1,4 +1,4 @@
--- LABORATÓRIO MYSQL HEATWAVE | roteiro extraído do guia Word
+-- LABORATÓRIO MYSQL HEATWAVE | extração do Word com orientações RAG atualizadas
 -- Execute os blocos na ordem, aguardando o término das cargas e do treino.
 -- Os comandos OCI CLI e os arquivos do Object Storage estão no README.
 -- Mantenha a mesma conexão para variáveis @ e relatórios da sessão.
@@ -1301,28 +1301,70 @@ ORDER BY default_model DESC, model_id;
 
 -- SQL RAG-08 Perguntar ao guia e mostrar a resposta
 -- Pergunta em português ao guia e devolve resposta com até três citações.
+-- Altere somente a pergunta e refaça os SETs antes de cada chamada.
+SET @pergunta_rag =
+  'Quantos registros têm y igual a yes na amostra bank.csv?';
+
+SET @instrucoes_rag = CONCAT(
+  'Responda em português somente com base nos trechos recuperados. ',
+  'Preserve os períodos de referência e não faça inferências que o documento não sustenta. ',
+  'Ao explicar pdays = -1, escreva explicitamente: ausência de contato em campanhas anteriores. ',
+  'O número de contatos na campanha atual é informado por campaign, não por pdays. ',
+  'Não afirme que pdays = -1 significa primeiro contato na campanha atual. ',
+  'Se não houver evidência, diga que não é possível concluir.'
+);
+
+-- A busca usa só a pergunta; as instruções não alteram os trechos recuperados.
+SET @embedding_pergunta_rag = sys.ML_EMBED_ROW(
+  @pergunta_rag, JSON_OBJECT('model_id','multilingual-e5-small')
+);
+
 SET @opcoes_rag = JSON_OBJECT(
   'vector_store',JSON_ARRAY('lab_rag.guia_campanha_vetores'),
   'n_citations',3,
-  'model_options',JSON_OBJECT('language','pt')
+  'embed_model_id','multilingual-e5-small',
+  'query_embedding',TO_BASE64(@embedding_pergunta_rag),
+  'model_options',JSON_OBJECT('model_id','llama3.1-8b-instruct-v1','language','pt','temperature',0)
 );
 
-SET @pergunta_rag =
-  'Responda em português: o que representa y e quantos clientes aderiram na amostra?';
-
-CALL sys.ML_RAG(@pergunta_rag,@rag_resposta,@opcoes_rag);
+CALL sys.ML_RAG(
+  CONCAT(@instrucoes_rag,CHAR(10),'Pergunta: ',@pergunta_rag),
+  @rag_resposta, @opcoes_rag
+);
 
 SELECT JSON_PRETTY(@rag_resposta) AS resposta_e_fontes;
 
 -- SQL RAG-09 Chamada direta ao RAG com a tabela vetorial
 -- Consulta diretamente a tabela vetorial já criada, sem gerar vetores novamente.
+-- Altere somente a pergunta e refaça os SETs antes de cada chamada.
+SET @pergunta_rag =
+  'Quantos registros têm y igual a yes na amostra bank.csv?';
+
+SET @instrucoes_rag = CONCAT(
+  'Responda em português somente com base nos trechos recuperados. ',
+  'Preserve os períodos de referência e não faça inferências que o documento não sustenta. ',
+  'Ao explicar pdays = -1, escreva explicitamente: ausência de contato em campanhas anteriores. ',
+  'O número de contatos na campanha atual é informado por campaign, não por pdays. ',
+  'Não afirme que pdays = -1 significa primeiro contato na campanha atual. ',
+  'Se não houver evidência, diga que não é possível concluir.'
+);
+
+-- A busca usa só a pergunta; as instruções não alteram os trechos recuperados.
+SET @embedding_pergunta_rag = sys.ML_EMBED_ROW(
+  @pergunta_rag, JSON_OBJECT('model_id','multilingual-e5-small')
+);
+
+SET @opcoes_rag = JSON_OBJECT(
+  'vector_store',JSON_ARRAY('lab_rag.guia_campanha_vetores'),
+  'n_citations',3,
+  'embed_model_id','multilingual-e5-small',
+  'query_embedding',TO_BASE64(@embedding_pergunta_rag),
+  'model_options',JSON_OBJECT('model_id','llama3.1-8b-instruct-v1','language','pt','temperature',0)
+);
+
 CALL sys.ML_RAG(
-  'O que representa y e quantos clientes aderiram na amostra?',
-  @resposta_rag,
-  JSON_OBJECT(
-    'vector_store', JSON_ARRAY('lab_rag.guia_campanha_vetores'),
-    'model_options', JSON_OBJECT('language', 'pt')
-  )
+  CONCAT(@instrucoes_rag,CHAR(10),'Pergunta: ',@pergunta_rag),
+  @resposta_rag, @opcoes_rag
 );
 
 SELECT JSON_PRETTY(@resposta_rag) AS resultado;

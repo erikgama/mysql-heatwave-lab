@@ -38,10 +38,44 @@ def short_explanation(value):
     return first + "." if first else ""
 
 
+def rag_generation_sql(output_variable):
+    """Complementa o Word com a orientação temporal validada no laboratório."""
+    return f"""-- Altere somente a pergunta e refaça os SETs antes de cada chamada.
+SET @pergunta_rag =
+  'Quantos registros têm y igual a yes na amostra bank.csv?';
+
+SET @instrucoes_rag = CONCAT(
+  'Responda em português somente com base nos trechos recuperados. ',
+  'Preserve os períodos de referência e não faça inferências que o documento não sustenta. ',
+  'Ao explicar pdays = -1, escreva explicitamente: ausência de contato em campanhas anteriores. ',
+  'O número de contatos na campanha atual é informado por campaign, não por pdays. ',
+  'Não afirme que pdays = -1 significa primeiro contato na campanha atual. ',
+  'Se não houver evidência, diga que não é possível concluir.'
+);
+
+-- A busca usa só a pergunta; as instruções não alteram os trechos recuperados.
+SET @embedding_pergunta_rag = sys.ML_EMBED_ROW(
+  @pergunta_rag, JSON_OBJECT('model_id','multilingual-e5-small')
+);
+
+SET @opcoes_rag = JSON_OBJECT(
+  'vector_store',JSON_ARRAY('lab_rag.guia_campanha_vetores'),
+  'n_citations',3,
+  'embed_model_id','multilingual-e5-small',
+  'query_embedding',TO_BASE64(@embedding_pergunta_rag),
+  'model_options',JSON_OBJECT('model_id','llama3.1-8b-instruct-v1','language','pt','temperature',0)
+);
+
+CALL sys.ML_RAG(
+  CONCAT(@instrucoes_rag,CHAR(10),'Pergunta: ',@pergunta_rag),
+  {output_variable}, @opcoes_rag
+);"""
+
+
 def main():
     entries = list(paragraphs())
     lines = [
-        "-- LABORATÓRIO MYSQL HEATWAVE | roteiro extraído do guia Word",
+        "-- LABORATÓRIO MYSQL HEATWAVE | extração do Word com orientações RAG atualizadas",
         "-- Execute os blocos na ordem, aguardando o término das cargas e do treino.",
         "-- Os comandos OCI CLI e os arquivos do Object Storage estão no README.",
         "-- Mantenha a mesma conexão para variáveis @ e relatórios da sessão.",
@@ -66,6 +100,12 @@ def main():
             continue
         if code[0].startswith(("oci ", "cd ")):
             continue
+        if value.startswith("SQL RAG-08"):
+            code = [rag_generation_sql("@rag_resposta") +
+                    "\n\nSELECT JSON_PRETTY(@rag_resposta) AS resposta_e_fontes;"]
+        elif value.startswith("SQL RAG-09"):
+            code = [rag_generation_sql("@resposta_rag") +
+                    "\n\nSELECT JSON_PRETTY(@resposta_rag) AS resultado;"]
         if section:
             lines.extend(["-- " + "=" * 72, "-- " + section, "-- " + "=" * 72, ""])
             section = ""

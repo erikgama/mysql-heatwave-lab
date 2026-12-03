@@ -676,14 +676,35 @@ ORDER BY default_model DESC, model_id;
 -- Se o driver do DBeaver mostrar S1009 para o parâmetro OUT, execute apenas este
 -- bloco como script nativo no cliente MySQL local ou use o MySQL Workbench.
 -- Após reconectar, refaça este CALL antes de consultar @resposta_rag.
+-- Altere somente a pergunta e refaça os SETs antes de cada chamada.
+SET @pergunta_rag =
+  'Quantos registros têm y igual a yes na amostra bank.csv?';
+
+SET @instrucoes_rag = CONCAT(
+  'Responda em português somente com base nos trechos recuperados. ',
+  'Preserve os períodos de referência e não faça inferências que o documento não sustenta. ',
+  'Ao explicar pdays = -1, escreva explicitamente: ausência de contato em campanhas anteriores. ',
+  'O número de contatos na campanha atual é informado por campaign, não por pdays. ',
+  'Não afirme que pdays = -1 significa primeiro contato na campanha atual. ',
+  'Se não houver evidência, diga que não é possível concluir.'
+);
+
+-- A busca usa só a pergunta; as instruções não alteram os trechos recuperados.
+SET @embedding_pergunta_rag = sys.ML_EMBED_ROW(
+  @pergunta_rag, JSON_OBJECT('model_id','multilingual-e5-small')
+);
+
+SET @opcoes_rag = JSON_OBJECT(
+  'vector_store',JSON_ARRAY('lab_rag.guia_campanha_vetores'),
+  'n_citations',3,
+  'embed_model_id','multilingual-e5-small',
+  'query_embedding',TO_BASE64(@embedding_pergunta_rag),
+  'model_options',JSON_OBJECT('model_id','llama3.1-8b-instruct-v1','language','pt','temperature',0)
+);
+
 CALL sys.ML_RAG(
-  'Responda em português: o que representa y e quantos clientes aderiram na amostra?',
-  @resposta_rag,
-  JSON_OBJECT(
-    'vector_store',JSON_ARRAY('lab_rag.guia_campanha_vetores'),
-    'n_citations',3,
-    'model_options',JSON_OBJECT('language','pt')
-  )
+  CONCAT(@instrucoes_rag,CHAR(10),'Pergunta: ',@pergunta_rag),
+  @resposta_rag, @opcoes_rag
 );
 
 -- Mostre o texto da resposta e a quantidade de citações retornadas.

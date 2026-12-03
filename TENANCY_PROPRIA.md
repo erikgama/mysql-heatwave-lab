@@ -110,4 +110,8 @@ Abra o SQL gerado no MySQL Workbench, DBeaver ou outro cliente MySQL e execute u
 - **Machine Learning:** o modelo treinado aparece no catálogo do usuário MySQL; as previsões por linha e em lote são consultáveis.
 - **Vetorização:** a tarefa chega a `COMPLETED`, a tabela `lab_rag.guia_campanha_vetores` tem segmentos e o RAG responde usando esse vector store.
 
+Para conferir a interpretação temporal, pergunte o significado de `pdays = -1` e depois se esse valor prova que é a primeira ligação da campanha atual. A resposta deve distinguir campanhas anteriores da atual e rejeitar essa conclusão. No bloco de geração, altere somente `@pergunta_rag` e refaça os `SET`s do embedding e das opções antes de chamar `ML_RAG`; o SQL gerado mantém essa orientação. Veja os [resultados medidos no ambiente da demonstração](docs/validacao-rag-pdays-2026-12-03.md); eles não representam uma execução na sua tenancy.
+
+As chamadas de geração selecionam explicitamente `llama3.1-8b-instruct-v1`. Confirme sua disponibilidade na consulta a `sys.ML_SUPPORTED_LLMS` do roteiro. Se ele não estiver disponível, selecione um modelo compatível e repita os testes de interpretação; o gerador de URIs não altera o modelo nem garante o mesmo resultado com outro LLM.
+
 Se uma etapa não funcionar, confira primeiro versão e recursos habilitados, conectividade do DB System, localização dos objetos e permissões do principal de recurso. O [guia HeatWave](https://dev.mysql.com/doc/heatwave/en/) explica as rotinas; este caminho de tenancy própria é uma preparação reproduzível, **não um teste executado em todos os ambientes possíveis**.

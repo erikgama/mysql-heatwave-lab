@@ -1,0 +1,312 @@
+{
+  "date": "2026-12-03",
+  "server_version": "26.10.0-cloud",
+  "generation_model": "llama3.1-8b-instruct-v1",
+  "embedding_model": "multilingual-e5-small",
+  "final_tests_after_cleanup": [
+    {
+      "id": "pdays_contagem",
+      "block": "original_rag08",
+      "question": "Responda em português: o que significa pdays igual a -1 e quantos registros da amostra têm esse valor?",
+      "seconds": 110.51,
+      "text": "\nO valor -1 no campo pdays indica ausência de contato em campanhas anteriores. Na amostra bank.csv, 3.705 registros têm pdays igual a -1.",
+      "citations": [
+        {
+          "segment_number": 15,
+          "distance": 0.1029
+        },
+        {
+          "segment_number": 16,
+          "distance": 0.1063
+        },
+        {
+          "segment_number": 7,
+          "distance": 0.1315
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "pdays_primeiro_contato",
+      "block": "original_rag09",
+      "question": "Se pdays é -1, posso afirmar que esta é a primeira ligação da campanha atual? Explique.",
+      "seconds": 12.06,
+      "text": "\nNão é possível afirmar que a campanha atual é a primeira ligação, pois o valor de pdays = -1 indica apenas ausência de contato em campanhas anteriores, não a primeira ligação da campanha atual.",
+      "citations": [
+        {
+          "segment_number": 15,
+          "distance": 0.0873
+        },
+        {
+          "segment_number": 16,
+          "distance": 0.1095
+        },
+        {
+          "segment_number": 13,
+          "distance": 0.1282
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "pdays_definicao",
+      "block": "guiado",
+      "question": "O que significa pdays igual a menos um?",
+      "seconds": 12.73,
+      "text": "\nPdays igual a menos um significa ausência de contato em campanhas anteriores.",
+      "citations": [
+        {
+          "segment_number": 16,
+          "distance": 0.1188
+        },
+        {
+          "segment_number": 15,
+          "distance": 0.1198
+        },
+        {
+          "segment_number": 20,
+          "distance": 0.1678
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "pdays_varios_contatos",
+      "block": "guiado",
+      "question": "Um cliente com pdays = -1 pode ter recebido mais de um contato na campanha atual?",
+      "seconds": 15.61,
+      "text": "\nSim, um cliente com pdays = -1 pode ter recebido mais de um contato na campanha atual. O valor -1 indica ausência de contato em campanhas anteriores, mas não significa que o cliente tenha recebido apenas um contato na campanha atual. O número de contatos na campanha atual é informado pelo campo campaign, não pelo pdays.",
+      "citations": [
+        {
+          "segment_number": 15,
+          "distance": 0.0788
+        },
+        {
+          "segment_number": 16,
+          "distance": 0.0884
+        },
+        {
+          "segment_number": 13,
+          "distance": 0.1162
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "pdays_campaign_indeterminado",
+      "block": "guiado",
+      "question": "Qual é o valor de campaign de um cliente apenas sabendo que pdays = -1?",
+      "seconds": 15.17,
+      "text": "\nCom base nos trechos recuperados, não é possível concluir o valor de campaign de um cliente apenas sabendo que pdays = -1. O valor de pdays = -1 indica ausência de contato em campanhas anteriores, não o número de contatos na campanha atual.",
+      "citations": [
+        {
+          "segment_number": 16,
+          "distance": 0.0829
+        },
+        {
+          "segment_number": 15,
+          "distance": 0.0938
+        },
+        {
+          "segment_number": 7,
+          "distance": 0.1396
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "regressao_campaign_previous",
+      "block": "guiado",
+      "question": "Qual é a diferença entre campaign e previous?",
+      "seconds": 10.72,
+      "text": "\nO campo \"campaign\" conta os contatos realizados com o cliente durante a campanha atual e inclui o último contato. Já o campo \"previous\" conta os contatos feitos antes da campanha atual.",
+      "citations": [
+        {
+          "segment_number": 14,
+          "distance": 0.1026
+        },
+        {
+          "segment_number": 15,
+          "distance": 0.1161
+        },
+        {
+          "segment_number": 13,
+          "distance": 0.1232
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "regressao_y_contagem",
+      "block": "original_rag08",
+      "question": "Quantos registros têm y igual a yes na amostra bank.csv?",
+      "seconds": 12.76,
+      "text": "\nA resposta é: 521",
+      "citations": [
+        {
+          "segment_number": 6,
+          "distance": 0.0887
+        },
+        {
+          "segment_number": 4,
+          "distance": 0.0955
+        },
+        {
+          "segment_number": 3,
+          "distance": 0.1111
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    },
+    {
+      "id": "pdays_contagem_reteste",
+      "block": "guiado",
+      "question": "Responda em português: o que significa pdays igual a -1 e quantos registros da amostra têm esse valor?",
+      "seconds": 13.78,
+      "text": "\nO valor -1 no campo pdays indica ausência de contato em campanhas anteriores. Na amostra bank.csv, 3.705 registros têm pdays igual a -1.",
+      "citations": [
+        {
+          "segment_number": 15,
+          "distance": 0.1029
+        },
+        {
+          "segment_number": 16,
+          "distance": 0.1063
+        },
+        {
+          "segment_number": 7,
+          "distance": 0.1315
+        }
+      ],
+      "vector_store": [
+        "`lab_rag`.`guia_campanha_vetores`"
+      ]
+    }
+  ],
+  "case_count": 7,
+  "execution_count": 8,
+  "template_equivalence": "Prior 8B tests differ only in the example question literal; per-case SQL is identical after replacing the question. Checked locally for all three blocks.",
+  "retrieval_validation": {
+    "embedding_encoding": "base64",
+    "embedding_roundtrip_equal": true,
+    "without_instructions": [
+      {
+        "segment": 6,
+        "distance": 0.114
+      },
+      {
+        "segment": 4,
+        "distance": 0.1222
+      },
+      {
+        "segment": 7,
+        "distance": 0.1243
+      }
+    ],
+    "with_instructions": [
+      {
+        "segment": 6,
+        "distance": 0.114
+      },
+      {
+        "segment": 4,
+        "distance": 0.1222
+      },
+      {
+        "segment": 7,
+        "distance": 0.1243
+      }
+    ],
+    "identical_retrieval": true
+  },
+  "cleanup": {
+    "checked_at": "2026-12-03T18:43:04.383Z",
+    "dependencies_found": [],
+    "duplicates": [
+      {
+        "table": "lab_rag_guiado.guia_campanha_vetores",
+        "rows": 21,
+        "sha256": "f0bfc065fa91ee3967761a23df57e014f09cfcdc35647298276a16b0f80bcdeb"
+      },
+      {
+        "table": "lab_rag.guia_campanha_vetores_teste_20261130",
+        "rows": 21,
+        "sha256": "f0bfc065fa91ee3967761a23df57e014f09cfcdc35647298276a16b0f80bcdeb"
+      }
+    ],
+    "dropped": [
+      "lab_rag_guiado.guia_campanha_vetores",
+      "lab_rag.guia_campanha_vetores_teste_20261130"
+    ],
+    "canonical_before": {
+      "rows": 21,
+      "sha256": "f0bfc065fa91ee3967761a23df57e014f09cfcdc35647298276a16b0f80bcdeb"
+    },
+    "canonical_after": {
+      "rows": 21,
+      "sha256": "f0bfc065fa91ee3967761a23df57e014f09cfcdc35647298276a16b0f80bcdeb"
+    },
+    "remaining": [
+      {
+        "TABLE_SCHEMA": "lab_rag",
+        "TABLE_NAME": "guia_campanha_vetores"
+      }
+    ],
+    "heatwave": [
+      {
+        "schema_name": "lab_rag",
+        "table_name": "guia_campanha_vetores",
+        "load_status": "AVAIL_RPDGSTABSTATE",
+        "load_progress": 100,
+        "nrows": 21
+      }
+    ],
+    "schemas_dropped": false,
+    "objects_uploaded_or_deleted": false
+  },
+  "offline": {
+    "checks": [
+      "extração reproduzível",
+      "original_rag08: bloco testado é o publicado",
+      "original_rag08: template completo presente",
+      "original_rag09: bloco testado é o publicado",
+      "original_rag09: template completo presente",
+      "sql/laboratorio.sql: todas as chamadas RAG com base64",
+      "sql/laboratorio.sql: modelo 8B explícito",
+      "guiado: bloco testado é o publicado",
+      "guiado: template completo presente",
+      "sql/laboratorio_guiado.sql: todas as chamadas RAG com base64",
+      "sql/laboratorio_guiado.sql: modelo 8B explícito",
+      "sintaxe Python",
+      "tenancy padrao: base64 e instruções mantidas",
+      "tenancy padrao: schema principal mantido",
+      "tenancy custom: base64 e instruções mantidas",
+      "tenancy custom: schema principal mantido",
+      "tenancy custom: URI e usuário adaptados",
+      "sintaxe shell",
+      "Word e dados preservados",
+      "diff sem erros de whitespace"
+    ],
+    "passed": 20
+  },
+  "limitations": [
+    "The 3B model still produced a temporal error in an intermediate test.",
+    "A compound y question omitted the absolute count in an 8B trial. The final demo question asks the count directly.",
+    "The first observed 8B call took 110.51 seconds; cause not isolated. Subsequent accepted calls took 10.72 to 15.61 seconds.",
+    "These observations do not guarantee accuracy for all future questions."
+  ]
+}

@@ -22,7 +22,7 @@ O [SQL guiado](sql/laboratorio_guiado.sql) é o roteiro atualizado para executar
 | [Dados Lakehouse](dados/lakehouse) | CSV e Parquet de cinco campos; duas partes para demonstrar refresh incremental no CSV e carga seletiva no Parquet. |
 | [Documento TXT do RAG](dados/rag/guia_campanha_bancaria.txt) | Conteúdo em português enviado ao Object Storage. |
 
-O SQL original pode ser refeito com `python3 scripts/extrair_sql.py`. Execute os comandos **por bloco e na ordem do Word**; alguns demonstram erros esperados ou removem objetos de prática. Para acompanhar uma carga, abra uma segunda conexão. Mantenha a conexão principal para as variáveis `@` e o relatório do Autopilot.
+O SQL original pode ser refeito com `python3 scripts/extrair_sql.py`. A extração mantém os blocos do Word e complementa o RAG com as instruções de geração e reutilização atualizadas. Execute os comandos **por bloco e na ordem do Word**; alguns demonstram erros esperados ou removem objetos de prática. Para acompanhar uma carga, abra uma segunda conexão. Mantenha a conexão principal para as variáveis `@` e o relatório do Autopilot.
 
 ## Um único destino para o RAG
 
@@ -30,7 +30,15 @@ O roteiro original e o guiado usam o mesmo **bucket OCI `lab_rag`**, o documento
 
 Se a tabela já estiver pronta, reutilize os vetores: no original, siga em **RAG-04**; no guiado, em **4.3**. Não repita `VECTOR_STORE_LOAD` nem o acompanhamento de uma nova tarefa. Se uma carga estiver em andamento, acompanhe-a antes de consultar a tabela. Para refazer a vetorização, planeje a recriação da tabela compartilhada, pois ela atende aos dois roteiros.
 
-A padronização dos arquivos não migra nem exclui objetos existentes no banco. O Playground é um projeto separado e continua com sua própria configuração de armazenamento.
+Os roteiros não removem automaticamente cópias antigas de vetores. No ambiente da demonstração, as duas cópias foram conferidas e removidas em uma limpeza manual autorizada em **03/12/2026**; a tabela principal foi preservada. Veja a [validação do RAG e a limpeza](docs/validacao-rag-pdays-2026-12-03.md). O Playground é um projeto separado e continua com sua própria configuração de armazenamento.
+
+### Interpretação de `pdays`
+
+Na amostra `bank.csv`, `pdays = -1` indica que o cliente **não foi contatado em uma campanha anterior**. Isso não determina quantos contatos ocorreram na campanha atual; essa quantidade é indicada por `campaign`. O guia registra **3.705** ocorrências de `pdays = -1`.
+
+Os dois roteiros separam `@pergunta_rag` das instruções de geração. O embedding é calculado somente da pergunta e passado em base64 a `ML_RAG` por `query_embedding`; as instruções explicitam o período de referência. As chamadas selecionam `llama3.1-8b-instruct-v1`, disponível no ambiente da demonstração, porque o modelo padrão 3B ainda produziu a interpretação errada em um teste. Confira a disponibilidade do 8B na consulta de modelos do próprio roteiro antes de executar em outro ambiente.
+
+Ao trocar a pergunta, refaça os `SET`s do bloco antes do `CALL`, inclusive o embedding e as opções. A mudança atua nessas chamadas SQL; não reconfigura globalmente o LLM nem altera os documentos ou vetores.
 
 Os dados Lakehouse derivam da amostra pública [Bank Marketing da UCI](https://archive.ics.uci.edu/dataset/222/bank+marketing). Cada arquivo completo tem 4.521 linhas e os campos `age`, `job`, `marital`, `balance` e `y`. As duas partes têm 2.260 e 2.261 linhas.
 
