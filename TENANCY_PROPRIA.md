@@ -1,10 +1,10 @@
 # Reproduzir o laboratório em uma tenancy OCI própria
 
-Este caminho prepara **seus próprios recursos** e conserva o [Word original](docs/Laboratorio_MySQL_HeatWave.docx) como guia de leitura. Use o SQL gerado para sua tenancy ao copiar os comandos que contêm URIs `oci://`. Nenhum comando deste repositório cria políticas IAM ou DB Systems automaticamente.
+Este caminho prepara **seus próprios recursos** e adapta o [SQL guiado](sql/laboratorio_guiado.sql) para os buckets e o namespace da sua tenancy. O [Word original](docs/Laboratorio_MySQL_HeatWave.docx) permanece como referência histórica do workshop. Nenhum comando deste repositório cria políticas IAM ou DB Systems automaticamente.
 
 ## 1. Prepare o DB System e o cluster
 
-Na Console OCI, escolha a região e o compartimento de trabalho, uma VCN com subnet adequada e crie um [DB System MySQL HeatWave](https://docs.oracle.com/en-us/iaas/mysql-database/doc/creating-db-system.html). Configure uma versão compatível com os comandos do Word e um shape que aceite HeatWave. Habilite o [cluster HeatWave](https://docs.oracle.com/en-us/iaas/mysql-database/doc/adding-heatwave-cluster.html) e **MySQL HeatWave Lakehouse**. Confira que o DB System e o cluster ficaram ativos antes de importar dados.
+Na Console OCI, escolha a região e o compartimento de trabalho, uma VCN com subnet adequada e crie um [DB System MySQL HeatWave](https://docs.oracle.com/en-us/iaas/mysql-database/doc/creating-db-system.html). Configure uma versão compatível com os comandos do SQL guiado e um shape que aceite HeatWave. Habilite o [cluster HeatWave](https://docs.oracle.com/en-us/iaas/mysql-database/doc/adding-heatwave-cluster.html) e **MySQL HeatWave Lakehouse**. Confira que o DB System e o cluster ficaram ativos antes de importar dados.
 
 Para completar os quatro módulos, confira também os [requisitos de AutoML](https://dev.mysql.com/doc/heatwave/en/mys-hwaml-prereqs.html) e [GenAI](https://dev.mysql.com/doc/heatwave/en/mys-hw-genai-requirements.html) para a versão, shape e número de nós escolhidos. GenAI com `VECTOR_STORE_LOAD` requer Lakehouse habilitado, acesso do DB System ao Object Storage e privilégios da rotina. O guia usa uma conexão MySQL clássica para essa carga vetorial; veja [privilégios de GenAI](https://dev.mysql.com/doc/heatwave/en/mys-hw-genai-privileges.html) e [ingestão do vector store](https://dev.mysql.com/doc/heatwave/en/mys-hw-genai-vector-store-load.html).
 
@@ -72,20 +72,20 @@ bash scripts/tenancy_propria.sh inicio
 bash scripts/tenancy_propria.sh verificar
 ```
 
-O script obtém **o namespace da sua tenancy**, cria buckets `NoPublicAccess` se não existirem e envia os arquivos iniciais. Os destinos são `manual/`, `automatic/`, `dynamic/csv/part_1.csv`, `dynamic/parquet/part_1.parquet` e o TXT do RAG. Ele não apaga objetos existentes. O formato de criação do bucket e upload segue a [referência OCI para buckets](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/os/bucket/create.html) e [objetos](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/os/object/put.html).
+O script obtém **o namespace da sua tenancy**, cria buckets `NoPublicAccess` se não existirem e envia os arquivos iniciais. O Lakehouse usa somente `csv/part_1.csv`, `parquet/part_1.parquet` e `parquet/part_2.parquet`; o TXT vai para o bucket RAG. Ele não apaga objetos existentes. O formato de criação do bucket e upload segue a [referência OCI para buckets](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/os/bucket/create.html) e [objetos](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/os/object/put.html).
 
-**Guarde a segunda parte da carga dinâmica para o momento indicado no Word.** Depois de carregar e consultar a primeira parte, execute:
+**Guarde a segunda parte do CSV para depois da consulta inicial do bloco 2.2 do SQL guiado.** Então execute:
 
 ```bash
 bash scripts/tenancy_propria.sh segunda-parte
 bash scripts/tenancy_propria.sh verificar
 ```
 
-Se `part_2` já existir nos prefixos `dynamic/` de uma tentativa anterior, remova esses objetos antes de começar a demonstração da primeira parte; o script não os remove.
+Se `csv/part_2.csv` já existir de uma tentativa anterior, retire esse objeto antes da primeira carga; o script não o remove. As duas partes Parquet podem estar presentes desde o início, pois o bloco 2.5 aponta somente para `parquet/part_1.parquet`.
 
 ## 5. Gere o SQL da sua tenancy
 
-Obtenha o namespace retornado por `oci os ns get` e gere **uma nova cópia local** do roteiro. O Word e o SQL original não são alterados:
+Obtenha o namespace retornado por `oci os ns get` e gere **uma nova cópia local** do SQL guiado. O arquivo de origem não é alterado:
 
 ```bash
 export OCI_NAMESPACE="$(oci os ns get --region "$OCI_REGION" --query data --raw-output)"
@@ -97,11 +97,11 @@ python3 scripts/gerar_sql_tenancy.py \
   --mysql-user admin
 ```
 
-O resultado fica em `sql/laboratorio_tenancy.sql`. O gerador troca os URIs dos dois buckets e o catálogo `ML_SCHEMA_<usuario>`, além de criar o schema auxiliar `workshop_hw26` usado nos exemplos OLAP. Os schemas MySQL `lab_lakehouse` e `lab_rag` continuam com esses nomes; os **nomes dos buckets podem ser diferentes**. Se seu usuário MySQL não for `admin`, informe-o em `--mysql-user`.
+O resultado fica em `sql/laboratorio_tenancy.sql`. O gerador troca os URIs dos dois buckets e o catálogo `ML_SCHEMA_<usuario>`. Os schemas MySQL `lab_lakehouse` e `lab_rag` continuam com esses nomes; os **nomes dos buckets podem ser diferentes**. Se seu usuário MySQL não for `admin`, informe-o em `--mysql-user`.
 
-O original e o guiado compartilham a tabela MySQL `lab_rag.guia_campanha_vetores`; não é necessário outro schema RAG para o guiado. O bucket RAG padrão também se chama `lab_rag`, mas alterar `--rag-bucket` muda somente o endereço do documento no Object Storage. Com os vetores prontos, reutilize a tabela em **RAG-04** do original ou **4.3** do guiado, sem repetir a carga e seu acompanhamento. O gerador adapta o roteiro original; para executar o guiado em outra tenancy, ajuste também o URI OCI dele para o bucket e namespace escolhidos.
+O original e o guiado compartilham a tabela MySQL `lab_rag.guia_campanha_vetores`; não é necessário outro schema RAG para o guiado. O bucket RAG padrão também se chama `lab_rag`, mas alterar `--rag-bucket` muda somente o endereço do documento no Object Storage. Com os vetores prontos, reutilize a tabela em **RAG-04** do original ou **4.3** do guiado, sem repetir a carga e seu acompanhamento. O gerador adapta o SQL guiado para a tenancy informada.
 
-Abra o SQL gerado no MySQL Workbench, DBeaver ou outro cliente MySQL e siga o [Word](docs/Laboratorio_MySQL_HeatWave.docx), executando um bloco por vez. Use a mesma conexão para variáveis `@` e relatórios de sessão. Aguarde a carga do AirportDB, o treino do modelo e a vetorização terminarem antes de passar aos comandos seguintes.
+Abra o SQL gerado no MySQL Workbench, DBeaver ou outro cliente MySQL e execute um bloco numerado por vez. Use a mesma conexão para variáveis `@` e relatórios de sessão. Aguarde a carga do AirportDB, o treino do modelo e a vetorização terminarem antes de passar aos comandos seguintes.
 
 ## 6. Confira as etapas
 

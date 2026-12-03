@@ -59,18 +59,14 @@ case "${1:-}" in
   inicio)
     require_bucket "$LAKE_BUCKET"
     require_bucket "$RAG_BUCKET"
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col.csv manual/bank.csv
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col.parquet manual/bank.parquet
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col.csv automatic/bank.csv
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col.parquet automatic/bank.parquet
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_1.csv dynamic/csv/part_1.csv
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_1.parquet dynamic/parquet/part_1.parquet
+    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_1.csv csv/part_1.csv
+    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_1.parquet parquet/part_1.parquet
+    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_2.parquet parquet/part_2.parquet
     put "$RAG_BUCKET" dados/rag/guia_campanha_bancaria.txt guia_campanha_bancaria.txt
     ;;
   segunda-parte)
     require_bucket "$LAKE_BUCKET"
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_2.csv dynamic/csv/part_2.csv
-    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_2.parquet dynamic/parquet/part_2.parquet
+    put "$LAKE_BUCKET" dados/lakehouse/bank_lab_5col_part_2.csv csv/part_2.csv
     ;;
   verificar)
     for bucket in "$LAKE_BUCKET" "$RAG_BUCKET"; do

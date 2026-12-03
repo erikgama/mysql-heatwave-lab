@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "sql" / "laboratorio.sql"
+SOURCE = ROOT / "sql" / "laboratorio_guiado.sql"
 
 
 def identifier(value, label):
@@ -39,21 +39,15 @@ def main():
     sql = sql.replace(old_lake, f"oci://{lake_bucket}@{namespace}/")
     sql = sql.replace(old_rag, f"oci://{rag_bucket}@{namespace}/")
     sql = sql.replace("ML_SCHEMA_admin", f"ML_SCHEMA_{args.mysql_user}")
-    sql = sql.replace(
-        "USE airportdb;",
-        "-- Schema auxiliar para as demonstrações de OLAP.\n"
-        "CREATE SCHEMA IF NOT EXISTS workshop_hw26;\n\nUSE airportdb;",
-        1,
-    )
     sql = (
-        "-- Cópia adaptada para tenancy própria. Use o Word para as explicações.\n"
+        "-- Cópia do SQL guiado adaptada para sua tenancy.\n"
         f"-- Object Storage: {lake_bucket}@{namespace} e {rag_bucket}@{namespace}.\n"
         "-- Os schemas MySQL continuam lab_lakehouse e lab_rag.\n\n"
         + sql
     )
     target = Path(args.output).expanduser().resolve()
     if target == SOURCE.resolve():
-        parser.error("o destino não pode sobrescrever sql/laboratorio.sql")
+        parser.error("o destino não pode sobrescrever sql/laboratorio_guiado.sql")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(sql, encoding="utf-8")
     print(target)

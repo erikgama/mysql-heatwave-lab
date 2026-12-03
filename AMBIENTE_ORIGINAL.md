@@ -1,41 +1,32 @@
 # Executar no ambiente da demonstração
 
-Este caminho corresponde **exatamente ao guia Word**. Ele usa o esquema `airportdb` já preparado, um DB System com cluster HeatWave e os buckets existentes `lab_lakehouse` e `lab_rag`, no compartimento `gama`, região `us-chicago-1`, namespace `idi1o0a010nx`.
+O [SQL guiado](sql/laboratorio_guiado.sql) é o roteiro atualizado para executar os módulos OLAP, Lakehouse, Machine Learning e RAG. Ele usa o esquema `airportdb`, o bucket `lab_lakehouse` e o bucket `lab_rag` no compartimento `gama`, região `us-chicago-1`, namespace `idi1o0a010nx`.
 
-1. Abra o [Word](docs/Laboratorio_MySQL_HeatWave.docx) e use o [SQL original](sql/laboratorio.sql) como apoio para copiar os comandos.
-2. Confirme na Console OCI que os objetos abaixo estão nos dois buckets. O acesso ao GitHub **não** concede acesso a esses buckets.
-3. Siga a ordem do Word: OLAP → Lakehouse → Machine Learning → Vetorização e RAG. Execute cada bloco separadamente e aguarde as operações assíncronas terminarem.
+Abra o SQL no DBeaver ou MySQL Workbench e execute um bloco numerado por vez. O [Word](docs/Laboratorio_MySQL_HeatWave.docx) e o [SQL original](sql/laboratorio.sql) continuam no repositório como material anterior; os nomes de tabelas e pastas Lakehouse deles ainda diferem do SQL guiado.
 
-| Arquivo local | Objeto no bucket |
-| --- | --- |
-| `dados/lakehouse/bank_lab_5col.csv` | `lab_lakehouse/manual/bank.csv` e `lab_lakehouse/automatic/bank.csv` |
-| `dados/lakehouse/bank_lab_5col.parquet` | `lab_lakehouse/manual/bank.parquet` e `lab_lakehouse/automatic/bank.parquet` |
-| `dados/lakehouse/bank_lab_5col_part_1.csv` | `lab_lakehouse/dynamic/csv/part_1.csv` |
-| `dados/lakehouse/bank_lab_5col_part_2.csv` | `lab_lakehouse/dynamic/csv/part_2.csv` |
-| `dados/lakehouse/bank_lab_5col_part_1.parquet` | `lab_lakehouse/dynamic/parquet/part_1.parquet` |
-| `dados/lakehouse/bank_lab_5col_part_2.parquet` | `lab_lakehouse/dynamic/parquet/part_2.parquet` |
-| `dados/rag/guia_campanha_bancaria.txt` | `lab_rag/guia_campanha_bancaria.txt` |
+## Arquivos do Lakehouse no roteiro atualizado
 
-Se os arquivos precisarem ser reenviados **nesse ambiente**, o script [enviar_objetos.sh](scripts/enviar_objetos.sh) usa os nomes fixos da demo:
+O bucket `lab_lakehouse` usa **duas pastas, uma por formato**. As tabelas com colunas definidas e as tabelas com colunas inferidas usam os mesmos arquivos.
 
-```bash
-bash scripts/enviar_objetos.sh inicio
-# Após consultar a primeira parte da carga dinâmica:
-bash scripts/enviar_objetos.sh segunda-parte
-```
+| Arquivo no repositório | Objeto no bucket | Quando deve estar presente |
+| --- | --- | --- |
+| `dados/lakehouse/bank_lab_5col_part_1.csv` | `csv/part_1.csv` | Antes da carga inicial CSV |
+| `dados/lakehouse/bank_lab_5col_part_2.csv` | `csv/part_2.csv` | Envie após conferir a primeira carga CSV |
+| `dados/lakehouse/bank_lab_5col_part_1.parquet` | `parquet/part_1.parquet` | Antes da carga inicial Parquet |
+| `dados/lakehouse/bank_lab_5col_part_2.parquet` | `parquet/part_2.parquet` | Pode estar presente desde o início |
 
-O script não cria buckets, não altera políticas e não remove `part_2` de execuções anteriores. Para demonstrar o refresh incremental do CSV, confirme que `dynamic/csv/part_2.csv` ainda não está presente na primeira carga. O Parquet do SQL guiado usa arquivos explícitos e dispensa essa preparação.
+O arquivo `dados/rag/guia_campanha_bancaria.txt` permanece no bucket `lab_rag` com o nome `guia_campanha_bancaria.txt`. O acesso ao GitHub não concede acesso aos buckets OCI.
 
-## Incremento real no SQL guiado
+Com um OCI CLI autenticado e autorizado a gravar nos buckets, o [script de envio](scripts/enviar_objetos.sh) usa os mesmos nomes do SQL guiado: `bash scripts/enviar_objetos.sh guiado-inicio` prepara a primeira carga; `bash scripts/enviar_objetos.sh guiado-csv-parte2` envia o segundo CSV somente depois da consulta inicial. A Console OCI também pode ser usada para os uploads.
 
-O [SQL guiado](sql/laboratorio_guiado.sql) usa o prefixo `dynamic/csv/` para a tabela CSV. Os dois arquivos ficam na **mesma pasta**. A primeira carga lê o arquivo presente; o refresh detecta o segundo após seu envio. Para Parquet, o roteiro usa carga seletiva com `dynamic/parquet/part_1.parquet` e `dynamic/parquet/part_2.parquet`; os dois podem estar no bucket antes da apresentação.
+## Sequência Lakehouse
 
-1. Antes do bloco **2.3**, confirme na Console OCI que `dynamic/csv/` contém `part_1.csv`, mas ainda não contém `part_2.csv`. Se a parte 2 veio de uma execução anterior, remova esse objeto pelo Console antes de começar.
-2. Execute **2.3**. A primeira carga CSV deve retornar **2.260** linhas e **271** contratações (`y = 'yes'`).
-3. Envie `dados/lakehouse/bank_lab_5col_part_2.csv` com o nome de objeto `dynamic/csv/part_2.csv` no mesmo bucket. Execute **2.4**. O refresh na mesma tabela deve retornar **4.521** linhas e **521** contratações.
-4. Para Parquet, execute **2.7** com `part_1.parquet` e **2.8** com os dois arquivos. A tabela Parquet deve mostrar as mesmas contagens: **2.260 → 4.521** linhas e **271 → 521** contratações.
-
-O envio exige permissão de escrita no Object Storage. O script não altera IAM nem cria o bucket.
+1. Na Console OCI, abra `lab_lakehouse` e confirme que `csv/` contém **somente `part_1.csv`**. Se `part_2.csv` ficou de uma execução anterior, retire-o antes de começar.
+2. Execute **2.2**: crie a tabela CSV declarando cinco colunas e carregue a primeira parte. O resultado esperado é **2.260 linhas e 271 contratações** (`y = 'yes'`).
+3. Envie o segundo CSV para o **mesmo bucket e a mesma pasta**, com o nome `csv/part_2.csv`. Execute **2.3**: o refresh da mesma tabela deve mostrar **4.521 linhas e 521 contratações**.
+4. Execute **2.4**: crie outra tabela a partir dos mesmos CSVs, deixando o HeatWave inferir as colunas.
+5. Execute **2.5 e 2.6**: crie a tabela Parquet com colunas definidas, carregue a primeira parte e depois inclua o segundo arquivo por carga seletiva. As contagens esperadas são **2.260 → 4.521 linhas** e **271 → 521 contratações**.
+6. Execute **2.7** para inferir as colunas dos mesmos Parquets e **2.8** para comparar as quatro tabelas.
 
 ## RAG compartilhado entre os roteiros
 
@@ -43,4 +34,6 @@ Os dois roteiros leem `oci://lab_rag@idi1o0a010nx/guia_campanha_bancaria.txt` e 
 
 Vetorize uma vez. Com a tabela pronta, pule a carga e seu acompanhamento e vá direto a **RAG-04** no original ou **4.3** no guiado. Se a carga ainda estiver em andamento, aguarde sua conclusão. Não inicie duas cargas simultâneas para essa tabela. `CREATE SCHEMA IF NOT EXISTS` só trata a existência do schema; não recria nem limpa a tabela vetorial.
 
-Para repetir a vetorização, programe a recriação da tabela, que afeta ambos os roteiros. Os comandos de limpeza RAG permanecem comentados. Esta atualização dos arquivos não executa limpeza, migração nem exclusão no banco.
+Para repetir a vetorização, programe a recriação da tabela, que afeta ambos os roteiros. Os comandos de limpeza RAG permanecem comentados. A padronização do módulo RAG não executa limpeza, migração nem exclusão de vetores no banco.
+
+Os objetos antigos em `manual/`, `automatic/`, `dynamic/` e `incremental/` foram preservados porque o Word e o SQL original ainda podem referenciá-los. Eles não participam do SQL guiado atualizado. Nenhuma política IAM foi alterada.

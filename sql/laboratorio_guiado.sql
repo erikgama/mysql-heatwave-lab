@@ -215,244 +215,203 @@ FROM information_schema.columns
 WHERE table_schema='airportdb' AND extra LIKE '%NOT SECONDARY%';
 
 -- ==========================================================================
--- 2. LAKEHOUSE | CSV e Parquet: manual, carga seletiva e automático
+-- 2. LAKEHOUSE | CSV e Parquet: criar, atualizar e consultar
+-- Criação manual = você define as cinco colunas; inferência = HeatWave define as colunas.
+-- Atualização incremental e carga seletiva alteram tabelas já criadas.
 -- Documentação: https://dev.mysql.com/doc/heatwave/en/mys-hw-lakehouse-create-table-manually-task.html
 -- ==========================================================================
 
--- 2.1 Prepare o schema. Os objetos devem existir nos buckets OCI da demonstração.
+-- 2.1 Prepare o schema. Os arquivos devem estar no bucket lab_lakehouse.
 CREATE SCHEMA IF NOT EXISTS lab_lakehouse;
 
--- 2.2 CSV manual: declare cinco campos e o URI do arquivo.
-CREATE EXTERNAL TABLE lab_lakehouse.campanha_manual_csv (
+-- 2.2 CSV | crie a tabela definindo as colunas e carregue a primeira parte.
+-- Antes de iniciar, deixe apenas part_1.csv no prefixo csv/ do bucket.
+-- Recrie somente esta tabela externa; os arquivos do bucket são preservados.
+DROP TABLE IF EXISTS lab_lakehouse.campanha_csv;
+
+-- O URI terminado em / faz a tabela acompanhar os CSVs da mesma pasta.
+CREATE EXTERNAL TABLE lab_lakehouse.campanha_csv (
   age BIGINT, job LONGTEXT, marital LONGTEXT, balance BIGINT, y LONGTEXT
 )
 FILE_FORMAT = (FORMAT csv HEADER ON)
-FILES = (URI 'oci://lab_lakehouse@idi1o0a010nx/manual/bank.csv');
+FILES = (URI 'oci://lab_lakehouse@idi1o0a010nx/csv/');
 
--- Carregue a tabela externa CSV no cluster analítico.
-ALTER TABLE lab_lakehouse.campanha_manual_csv SECONDARY_LOAD;
+-- Carregue no HeatWave os arquivos presentes no prefixo neste momento.
+ALTER TABLE lab_lakehouse.campanha_csv SECONDARY_LOAD;
 
--- Confira linhas, saldo somado e adesões no CSV carregado.
-SELECT COUNT(*) AS linhas, SUM(balance) AS saldo_total,
-       SUM(y='yes') AS adesoes
-FROM lab_lakehouse.campanha_manual_csv;
-
--- Veja cinco registros e os cinco campos importados do CSV.
-SELECT age, job, marital, balance, y
-FROM lab_lakehouse.campanha_manual_csv LIMIT 5;
-
--- 2.3 CSV incremental: comece com part_1.csv em dynamic/csv/.
--- Antes desta carga, deixe somente part_1.csv nessa pasta do bucket.
--- Recrie apenas a tabela externa para repetir a demonstração desde o início.
-DROP TABLE IF EXISTS lab_lakehouse.campanha_dinamica_csv;
-
--- O URI terminado em / acompanha os arquivos dessa mesma pasta.
-SET @csv_prefixo = JSON_ARRAY(JSON_OBJECT(
-  'db_name','lab_lakehouse',
-  'tables',JSON_ARRAY(JSON_OBJECT(
-    'table_name','campanha_dinamica_csv',
-    'engine_attribute',JSON_OBJECT(
-      'dialect',JSON_OBJECT('format','csv','has_header',true,
-                            'field_delimiter',','),
-      'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/csv/'
-      ))
-    )
-  ))
-));
-
--- Simule a criação e carga da primeira parte sem alterar a tabela.
-CALL sys.HEATWAVE_LOAD(@csv_prefixo,
-  JSON_OBJECT('mode','dryrun','output','compact'));
-
--- Crie e carregue a tabela com o único arquivo presente na pasta.
-CALL sys.HEATWAVE_LOAD(@csv_prefixo,
-  JSON_OBJECT('mode','normal','output','compact'));
-
--- Após a parte 1, confira os 2.260 registros e os 271 clientes que contrataram o depósito a prazo.
+-- Confirme a primeira parte: 2.260 registros e 271 contratações.
 SELECT COUNT(*) AS registros_carregados,
        SUM(y = 'yes') AS clientes_que_contrataram
-FROM lab_lakehouse.campanha_dinamica_csv;
+FROM lab_lakehouse.campanha_csv;
 
--- Veja cinco linhas antes da chegada do segundo arquivo.
+-- Observe cinco linhas antes da atualização.
 SELECT age, job, marital, balance, y
-FROM lab_lakehouse.campanha_dinamica_csv LIMIT 5;
+FROM lab_lakehouse.campanha_csv LIMIT 5;
 
--- 2.4 Envie part_2.csv para dynamic/csv/ no mesmo bucket, ao lado de part_1.csv.
--- Arquivo local: dados/lakehouse/bank_lab_5col_part_2.csv (disponível no GitHub do lab).
--- Na Console OCI, escolha o bucket lab_lakehouse e o objeto dynamic/csv/part_2.csv.
--- Atualize a MESMA tabela: a rotina reutiliza o prefixo salvo na carga inicial.
--- Não passe engine_attribute no refresh incremental.
+-- 2.3 CSV | envie o segundo arquivo e atualize a MESMA tabela.
+-- Na Console OCI, envie dados/lakehouse/bank_lab_5col_part_2.csv para
+-- lab_lakehouse/csv/part_2.csv, ao lado de part_1.csv.
+-- O refresh usa o prefixo salvo na tabela; não repita engine_attribute.
 CALL sys.HEATWAVE_LOAD(
   JSON_ARRAY(JSON_OBJECT(
     'db_name','lab_lakehouse',
-    'tables',JSON_ARRAY('campanha_dinamica_csv')
+    'tables',JSON_ARRAY('campanha_csv')
   )),
-  JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact'));
+  JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact')
+);
 
--- Após incluir a parte 2, confira os 4.521 registros e os 521 clientes que contrataram.
+-- Confirme o incremento: 4.521 registros e 521 contratações.
 SELECT COUNT(*) AS registros_carregados,
        SUM(y = 'yes') AS clientes_que_contrataram
-FROM lab_lakehouse.campanha_dinamica_csv;
+FROM lab_lakehouse.campanha_csv;
 
--- Veja cinco linhas da tabela após o refresh incremental.
+-- Observe cinco linhas da tabela após o refresh.
 SELECT age, job, marital, balance, y
-FROM lab_lakehouse.campanha_dinamica_csv LIMIT 5;
+FROM lab_lakehouse.campanha_csv LIMIT 5;
 
--- 2.5 CSV automático: informe o arquivo e deixe a rotina criar as colunas.
-SET @csv_automatico = JSON_ARRAY(JSON_OBJECT(
+-- 2.4 CSV | crie outra tabela com os MESMOS arquivos, inferindo as colunas.
+-- Este exemplo mostra inferência na criação, não atualização automática.
+DROP TABLE IF EXISTS lab_lakehouse.campanha_csv_inferida;
+
+-- Reutilize o prefixo depois que as duas partes estiverem no bucket.
+SET @csv_inferencia = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
-    'table_name','campanha_automatica_csv',
+    'table_name','campanha_csv_inferida',
     'engine_attribute',JSON_OBJECT(
       'dialect',JSON_OBJECT('format','csv','has_header',true,
                             'field_delimiter',','),
       'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/automatic/bank.csv'
+        'uri','oci://lab_lakehouse@idi1o0a010nx/csv/'
       ))
     )
   ))
 ));
 
--- Simule a inferência de colunas do arquivo CSV automático.
-CALL sys.HEATWAVE_LOAD(@csv_automatico,
+-- Veja o plano de criação sem carregar dados.
+CALL sys.HEATWAVE_LOAD(@csv_inferencia,
   JSON_OBJECT('mode','dryrun','output','compact'));
 
--- Crie e carregue a tabela inferida do arquivo CSV.
-CALL sys.HEATWAVE_LOAD(@csv_automatico,
+-- Crie a tabela por inferência e carregue o CSV.
+CALL sys.HEATWAVE_LOAD(@csv_inferencia,
   JSON_OBJECT('mode','normal','output','compact'));
 
--- Conte as linhas da tabela CSV criada automaticamente.
-SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_automatica_csv;
+-- Confira o total e os campos inferidos.
+SELECT COUNT(*) AS registros_carregados,
+       SUM(y = 'yes') AS clientes_que_contrataram
+FROM lab_lakehouse.campanha_csv_inferida;
 
--- Veja cinco registros da tabela CSV automática.
+-- Veja cinco registros da tabela inferida.
 SELECT age, job, marital, balance, y
-FROM lab_lakehouse.campanha_automatica_csv LIMIT 5;
+FROM lab_lakehouse.campanha_csv_inferida LIMIT 5;
 
--- 2.6 Parquet manual: mesmo conjunto, formato diferente.
-CREATE EXTERNAL TABLE lab_lakehouse.campanha_manual_parquet (
+-- 2.5 Parquet | crie a tabela definindo as colunas e carregue a primeira parte.
+-- Os dois Parquets podem estar no bucket: a tabela aponta só para part_1.parquet.
+DROP TABLE IF EXISTS lab_lakehouse.campanha_parquet;
+
+-- Declare as cinco colunas e o primeiro arquivo Parquet.
+CREATE EXTERNAL TABLE lab_lakehouse.campanha_parquet (
   age BIGINT, job LONGTEXT, marital LONGTEXT, balance BIGINT, y LONGTEXT
 )
 FILE_FORMAT = (FORMAT parquet)
-FILES = (URI 'oci://lab_lakehouse@idi1o0a010nx/manual/bank.parquet');
+FILES = (URI 'oci://lab_lakehouse@idi1o0a010nx/parquet/part_1.parquet');
 
--- Carregue a tabela externa Parquet no cluster analítico.
-ALTER TABLE lab_lakehouse.campanha_manual_parquet SECONDARY_LOAD;
+-- Carregue o primeiro arquivo no HeatWave.
+ALTER TABLE lab_lakehouse.campanha_parquet SECONDARY_LOAD;
 
--- Confira linhas, saldo somado e adesões no Parquet carregado.
-SELECT COUNT(*) AS linhas, SUM(balance) AS saldo_total,
-       SUM(y='yes') AS adesoes
-FROM lab_lakehouse.campanha_manual_parquet;
-
--- Veja cinco registros e os cinco campos importados do Parquet.
-SELECT age, job, marital, balance, y
-FROM lab_lakehouse.campanha_manual_parquet LIMIT 5;
-
--- 2.7 Parquet em duas partes: comece somente com part_1 (2.260 linhas).
--- Ambos os arquivos podem estar no bucket: este URI cita apenas a parte 1.
-SET @parquet_parte_1 = JSON_ARRAY(JSON_OBJECT(
-  'db_name','lab_lakehouse',
-  'tables',JSON_ARRAY(JSON_OBJECT(
-    'table_name','campanha_dinamica_parquet',
-    'engine_attribute',JSON_OBJECT(
-      'dialect',JSON_OBJECT('format','parquet'),
-      'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/part_1.parquet'
-      ))
-    )
-  ))
-));
-
--- Simule a criação e carga da tabela somente com a parte 1.
-CALL sys.HEATWAVE_LOAD(@parquet_parte_1,
-  JSON_OBJECT('mode','dryrun','output','compact'));
-
--- Crie e carregue a tabela Parquet com a primeira parte.
-CALL sys.HEATWAVE_LOAD(@parquet_parte_1,
-  JSON_OBJECT('mode','normal','output','compact'));
-
--- Após a parte 1, confira os 2.260 registros e os 271 clientes que contrataram.
+-- Confirme a primeira parte: 2.260 registros e 271 contratações.
 SELECT COUNT(*) AS registros_carregados,
        SUM(y = 'yes') AS clientes_que_contrataram
-FROM lab_lakehouse.campanha_dinamica_parquet;
+FROM lab_lakehouse.campanha_parquet;
 
--- 2.8 Acrescente part_2 à mesma tabela Parquet.
--- Repita os dois URIs para definir o conjunto completo de arquivos desejado.
--- O aviso "Overriding stored engine attribute" é esperado nesta atualização.
-SET @parquet_duas_partes = JSON_ARRAY(JSON_OBJECT(
+-- Observe cinco linhas antes de incluir o segundo arquivo.
+SELECT age, job, marital, balance, y
+FROM lab_lakehouse.campanha_parquet LIMIT 5;
+
+-- 2.6 Parquet | inclua part_2.parquet na MESMA tabela por carga seletiva.
+-- Informe os dois URIs: a lista representa todos os arquivos desejados.
+-- O aviso sobre substituir engine_attribute é esperado nesta alteração.
+SET @parquet_dois_arquivos = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
-    'table_name','campanha_dinamica_parquet',
+    'table_name','campanha_parquet',
     'engine_attribute',JSON_OBJECT(
       'dialect',JSON_OBJECT('format','parquet'),
       'file',JSON_ARRAY(
-        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/part_1.parquet'),
-        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/dynamic/parquet/part_2.parquet')
+        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/parquet/part_1.parquet'),
+        JSON_OBJECT('uri','oci://lab_lakehouse@idi1o0a010nx/parquet/part_2.parquet')
       )
     )
   ))
 ));
 
--- Atualize a tabela externa para incluir a segunda parte.
-CALL sys.HEATWAVE_LOAD(@parquet_duas_partes,
-  JSON_OBJECT('mode','normal','refresh_external_tables',true,
-              'output','compact'));
+-- Atualize a tabela existente com a nova lista de arquivos.
+CALL sys.HEATWAVE_LOAD(@parquet_dois_arquivos,
+  JSON_OBJECT('mode','normal','refresh_external_tables',true,'output','compact'));
 
--- Após incluir a parte 2, confira os 4.521 registros e os 521 clientes que contrataram.
+-- Confirme o resultado: 4.521 registros e 521 contratações.
 SELECT COUNT(*) AS registros_carregados,
        SUM(y = 'yes') AS clientes_que_contrataram
-FROM lab_lakehouse.campanha_dinamica_parquet;
+FROM lab_lakehouse.campanha_parquet;
 
--- 2.9 Parquet automático: inferência do esquema a partir do arquivo.
-SET @parquet_automatico = JSON_ARRAY(JSON_OBJECT(
+-- Veja cinco linhas após a carga seletiva.
+SELECT age, job, marital, balance, y
+FROM lab_lakehouse.campanha_parquet LIMIT 5;
+
+-- 2.7 Parquet | crie outra tabela com os MESMOS arquivos, inferindo as colunas.
+DROP TABLE IF EXISTS lab_lakehouse.campanha_parquet_inferida;
+
+-- Reutilize o prefixo que contém as duas partes Parquet.
+SET @parquet_inferencia = JSON_ARRAY(JSON_OBJECT(
   'db_name','lab_lakehouse',
   'tables',JSON_ARRAY(JSON_OBJECT(
-    'table_name','campanha_automatica_parquet',
+    'table_name','campanha_parquet_inferida',
     'engine_attribute',JSON_OBJECT(
       'dialect',JSON_OBJECT('format','parquet'),
       'file',JSON_ARRAY(JSON_OBJECT(
-        'uri','oci://lab_lakehouse@idi1o0a010nx/automatic/bank.parquet'
+        'uri','oci://lab_lakehouse@idi1o0a010nx/parquet/'
       ))
     )
   ))
 ));
 
--- Simule a inferência de colunas do arquivo Parquet automático.
-CALL sys.HEATWAVE_LOAD(@parquet_automatico,
+-- Veja o plano de criação sem carregar dados.
+CALL sys.HEATWAVE_LOAD(@parquet_inferencia,
   JSON_OBJECT('mode','dryrun','output','compact'));
 
--- Crie e carregue a tabela inferida do arquivo Parquet.
-CALL sys.HEATWAVE_LOAD(@parquet_automatico,
+-- Crie a tabela por inferência e carregue o Parquet.
+CALL sys.HEATWAVE_LOAD(@parquet_inferencia,
   JSON_OBJECT('mode','normal','output','compact'));
 
--- Conte as linhas da tabela Parquet criada automaticamente.
-SELECT COUNT(*) AS linhas FROM lab_lakehouse.campanha_automatica_parquet;
+-- Confira o total e os campos inferidos.
+SELECT COUNT(*) AS registros_carregados,
+       SUM(y = 'yes') AS clientes_que_contrataram
+FROM lab_lakehouse.campanha_parquet_inferida;
 
--- Veja cinco registros da tabela Parquet automática.
+-- Veja cinco registros da tabela inferida.
 SELECT age, job, marital, balance, y
-FROM lab_lakehouse.campanha_automatica_parquet LIMIT 5;
+FROM lab_lakehouse.campanha_parquet_inferida LIMIT 5;
 
--- 2.10 Confira status e equivalência dos seis caminhos.
+-- 2.8 Compare as quatro tabelas deste roteiro.
+-- O filtro exclui tabelas antigas que ainda existam no schema.
 SELECT i.table_name, r.load_status, r.load_progress, r.nrows
 FROM performance_schema.rpd_table_id AS i
 JOIN performance_schema.rpd_tables AS r USING (id)
 WHERE i.schema_name='lab_lakehouse'
+  AND i.table_name IN ('campanha_csv','campanha_csv_inferida',
+                       'campanha_parquet','campanha_parquet_inferida')
 ORDER BY i.table_name;
 
--- Compare contagem, saldo e adesões entre as seis tabelas externas.
-SELECT 'manual_csv' AS caminho, COUNT(*) AS linhas,
-       SUM(balance) AS saldo_total, SUM(y='yes') AS adesoes
-FROM lab_lakehouse.campanha_manual_csv
-UNION ALL SELECT 'manual_parquet',COUNT(*),SUM(balance),SUM(y='yes')
-FROM lab_lakehouse.campanha_manual_parquet
-UNION ALL SELECT 'dinamica_csv',COUNT(*),SUM(balance),SUM(y='yes')
-FROM lab_lakehouse.campanha_dinamica_csv
-UNION ALL SELECT 'dinamica_parquet',COUNT(*),SUM(balance),SUM(y='yes')
-FROM lab_lakehouse.campanha_dinamica_parquet
-UNION ALL SELECT 'automatica_csv',COUNT(*),SUM(balance),SUM(y='yes')
-FROM lab_lakehouse.campanha_automatica_csv
-UNION ALL SELECT 'automatica_parquet',COUNT(*),SUM(balance),SUM(y='yes')
-FROM lab_lakehouse.campanha_automatica_parquet;
+-- As quatro tabelas devem ter os mesmos totais depois das atualizacoes.
+SELECT 'csv_colunas_definidas' AS caminho, COUNT(*) AS linhas,
+       SUM(balance) AS saldo_total, SUM(y='yes') AS contratacoes
+FROM lab_lakehouse.campanha_csv
+UNION ALL SELECT 'csv_colunas_inferidas',COUNT(*),SUM(balance),SUM(y='yes')
+FROM lab_lakehouse.campanha_csv_inferida
+UNION ALL SELECT 'parquet_colunas_definidas',COUNT(*),SUM(balance),SUM(y='yes')
+FROM lab_lakehouse.campanha_parquet
+UNION ALL SELECT 'parquet_colunas_inferidas',COUNT(*),SUM(balance),SUM(y='yes')
+FROM lab_lakehouse.campanha_parquet_inferida;
 
 -- ==========================================================================
 -- 3. MACHINE LEARNING | classificar o tempo
@@ -775,20 +734,14 @@ SELECT JSON_UNQUOTE(JSON_EXTRACT(@resposta_rag, '$.text')) AS resposta;
 -- Remova somente se decidir refazer a vetorização e não houver uso em andamento.
 -- DROP TABLE lab_rag.guia_campanha_vetores;
 
--- Remova a tabela externa CSV criada manualmente.
--- DROP TABLE lab_lakehouse.campanha_manual_csv;
+-- Remova a tabela CSV com colunas definidas no SQL.
+-- DROP TABLE lab_lakehouse.campanha_csv;
 
--- Remova a tabela externa Parquet criada manualmente.
--- DROP TABLE lab_lakehouse.campanha_manual_parquet;
+-- Remova a tabela CSV com colunas inferidas.
+-- DROP TABLE lab_lakehouse.campanha_csv_inferida;
 
--- Remova a tabela CSV criada com as duas partes.
--- DROP TABLE lab_lakehouse.campanha_dinamica_csv;
+-- Remova a tabela Parquet com colunas definidas no SQL.
+-- DROP TABLE lab_lakehouse.campanha_parquet;
 
--- Remova a tabela Parquet criada a partir do prefixo.
--- DROP TABLE lab_lakehouse.campanha_dinamica_parquet;
-
--- Remova a tabela CSV criada por inferência automática.
--- DROP TABLE lab_lakehouse.campanha_automatica_csv;
-
--- Remova a tabela Parquet criada por inferência automática.
--- DROP TABLE lab_lakehouse.campanha_automatica_parquet;
+-- Remova a tabela Parquet com colunas inferidas.
+-- DROP TABLE lab_lakehouse.campanha_parquet_inferida;

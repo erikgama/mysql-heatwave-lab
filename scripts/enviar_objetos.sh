@@ -28,6 +28,15 @@ put_incremental_csv() {
 }
 
 case "${1:-}" in
+  guiado-inicio)
+    put lab_lakehouse dados/lakehouse/bank_lab_5col_part_1.csv csv/part_1.csv
+    put lab_lakehouse dados/lakehouse/bank_lab_5col_part_1.parquet parquet/part_1.parquet
+    put lab_lakehouse dados/lakehouse/bank_lab_5col_part_2.parquet parquet/part_2.parquet
+    put lab_rag dados/rag/guia_campanha_bancaria.txt guia_campanha_bancaria.txt
+    ;;
+  guiado-csv-parte2)
+    put lab_lakehouse dados/lakehouse/bank_lab_5col_part_2.csv csv/part_2.csv
+    ;;
   inicio)
     put lab_lakehouse dados/lakehouse/bank_lab_5col.csv manual/bank.csv
     put lab_lakehouse dados/lakehouse/bank_lab_5col.parquet manual/bank.parquet
@@ -48,7 +57,7 @@ case "${1:-}" in
     put_incremental_csv dados/lakehouse/bank_lab_5col_part_2.csv incremental/part_2/bank_lab_5col_part_2.csv
     ;;
   *)
-    printf 'Uso: %s {inicio|segunda-parte|preparar-incremento-csv|adicionar-incremento-csv}\n' "$0" >&2
+    printf 'Uso: %s {guiado-inicio|guiado-csv-parte2|inicio|segunda-parte|preparar-incremento-csv|adicionar-incremento-csv}\n' "$0" >&2
     exit 2
     ;;
 esac
